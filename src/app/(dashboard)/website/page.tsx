@@ -57,8 +57,8 @@ export default function WebsiteBuilderPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
-        <div>
+      <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-4">
+        <div className="min-w-0 max-w-xl">
           <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#7C2D36]">
             Hosted Couple Page
           </p>
@@ -70,11 +70,11 @@ export default function WebsiteBuilderPage() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap sm:flex-nowrap items-center gap-2.5 shrink-0">
           <button
             type="button"
             onClick={handleCopyUrl}
-            className="min-h-[44px] inline-flex items-center gap-2 rounded-full border border-[#D8CEC2] bg-white hover:bg-[#FAF8F5] px-4 text-xs font-medium text-[#18181B] cursor-pointer"
+            className="min-h-[44px] whitespace-nowrap inline-flex items-center gap-2 rounded-full border border-[#D8CEC2] bg-white hover:bg-[#FAF8F5] px-4 text-xs font-medium text-[#18181B] cursor-pointer"
           >
             {copied ? <Check className="w-3.5 h-3.5 text-[#166534]" /> : <Copy className="w-3.5 h-3.5" />}
             {copied ? "Copied Link" : "Copy Website Link"}
@@ -82,7 +82,7 @@ export default function WebsiteBuilderPage() {
           <Link
             href={publicPath}
             target="_blank"
-            className="min-h-[44px] inline-flex items-center gap-2 rounded-full bg-[#7C2D36] hover:bg-[#63222A] px-5 text-sm font-medium text-[#FAF8F5] shadow-sm"
+            className="min-h-[44px] whitespace-nowrap inline-flex items-center gap-2 rounded-full bg-[#7C2D36] hover:bg-[#63222A] px-5 text-sm font-medium text-[#FAF8F5] shadow-sm"
           >
             Open Live Website
             <ExternalLink className="w-4 h-4" />

@@ -2,8 +2,9 @@
 
 Multi-tenant Indian wedding planning workspace and hosted guest portal built with Next.js 16 (App Router, Turbopack), React 19, TypeScript, and Tailwind CSS v4.
 
-## Architecture Docs (Read Before Extending)
+## Architecture Docs & Project Status (Read Before Extending)
 
+- **`docs/PROJECT_STATUS.md`**: Read to see shipped features, active implementation boundary, and staged next milestones; update it whenever building or shipping a major feature or phase change.
 - **`docs/PRD.md`**: Read before changing user roles, feature scope, non-goals, or workflows across events, tasks, RSVPs, expenses, website themes, or QR photos.
 - **`docs/SYSTEM_DESIGN.md`**: Read before wiring authentication sessions, MongoDB connections, Cloudflare R2 uploads, Resend emails, WhatsApp share links, or YouTube embeds.
 - **`docs/DATABASE_DESIGN.md`**: Read before creating Mongoose/MongoDB schemas, compound indexes, paise currency fields, cascade deletes, or atomic RSVP updates.
@@ -39,6 +40,7 @@ The application currently runs as an interactive client workspace backed by `loc
 ## Verification & Git Workflow
 
 - Run `npm run typecheck` (`tsc --noEmit`) after edits, run `npm run build` before major handoffs, and verify UI changes in a real headless browser across desktop (`1274x596` / `1440x900`) and mobile (`375x812`) with zero console/hydration errors and zero horizontal overflow.
+- Log every newly built major feature, milestone, or phase transition in `docs/PROJECT_STATUS.md` before finishing and committing.
 - Commit working changes cleanly on `main` using feature-scoped Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`).
 
 <!-- BEGIN:nextjs-agent-rules -->

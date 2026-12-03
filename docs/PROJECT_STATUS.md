@@ -1,0 +1,58 @@
+# Make My Marriage: Project Status & Feature Log
+
+Live progress tracker for **Make My Marriage** alongside the architecture docs in `docs/`. Update this file whenever a major feature, integration, or phase milestone is implemented.
+
+## Current Stage
+
+- **Product & Technical Design (`docs/`):** Complete
+- **Interactive Frontend Workspace & Public Guest Portal (`src/`):** Complete (client-side `localStorage` persistence seeded with Sumit & Princi demo wedding)
+- **Backend APIs, MongoDB & External Services (`Phase 1+`):** Staged next
+
+---
+
+## Completed Milestones & Features
+
+### 1. Project Foundation & Architecture Docs
+- Defined full V1 scope, roles (`ADMIN`, `MANAGER`, zero-login `Guest`), cascades, and non-goals in [`PRD.md`](PRD.md).
+- Designed deployment topology, R2 media rules, email/WhatsApp delivery, and YouTube embed security in [`SYSTEM_DESIGN.md`](SYSTEM_DESIGN.md).
+- Designed MongoDB collections, compound indexes, paise currency rules, and cascade matrix in [`DATABASE_DESIGN.md`](DATABASE_DESIGN.md).
+- Specified `/api/*` Route Handlers, conflict checks (`409`), and validation bounds in [`API_DESIGN.md`](API_DESIGN.md).
+- Bootstrapped project setup with Next.js 16 (App Router, Turbopack), React 19, TypeScript, Tailwind CSS v4, Warm Editorial typography (`Cormorant Garamond` + `Plus Jakarta Sans`) and palette (`#FAF8F5`, `#7C2D36`, `#B8863B`), INR paise formatting (`formatInrFromPaise`), and shared demo seed (`src/data/demoWedding.ts`).
+
+### 2. Editorial Landing Homepage (`/`)
+- Built responsive marketing homepage (`src/app/page.tsx`, `src/components/landing/*`) with sticky navigation + mobile drawer (`Navbar.tsx`), scroll-offset section anchors, hero CTAs, interactive workspace preview (`HeroWorkspace.tsx`), 4-pillar interactive feature explorer (`FeatureStage.tsx`), guest invite/QR diptych (`GuestExperienceDiptych.tsx`), 3-theme website showcase (`ThemeShowcase.tsx`), FAQ accordion, and footer (`FaqAndFooter.tsx`).
+
+### 3. Authentication & Entry Flow (`/login`)
+- Built accessible sign-in page (`src/app/(auth)/login/page.tsx`, `src/components/auth/LoginForm.tsx`) with email/password validation, aria-live error feedback, password visibility toggle, Remember me UI, muted sample workspace preview card, mobile stacked layout, and demo login (`sumit@example.com` / `demo1234`) routing directly to `/dashboard`.
+
+### 4. Client Workspace Store & Shell
+- Implemented centralized state and domain mutations in `src/lib/workspace/store.tsx` (`WorkspaceProvider` / `useWorkspace()`) backed by `localStorage` (`mmm_workspace_v1`, `mmm_active_member_id_v1`) with cross-tab `storage` sync, role switching (`Admin` vs `Manager`), and `Reset demo`.
+- Built `WorkspaceShell` (`src/components/dashboard/WorkspaceShell.tsx`) with 264px desktop sidebar, mobile navigation drawer, couple countdown summary, and quick links to guest gallery and live wedding site.
+
+### 5. Bride & Groom Planning Workspace (`(dashboard)`)
+- **Dashboard Overview (`/dashboard`):** Wedding countdown banner, quick actions, 6 live metric cards, upcoming rituals, and upcoming tasks with one-click completion.
+- **Wedding Events (`/events`):** Chronological ceremony schedule, preset Indian wedding ceremony pills (`Roka` through `Reception` + `Custom`), Create/Edit Event modal, and cascade delete confirmation displaying impact counts (`getEventDeleteImpact`).
+- **Checklist & Tasks (`/tasks`):** `All Tasks`, `My Tasks`, and `Completed` tabs, filters (status, ceremony, assigned member, priority), inline status updates, and `Unassigned` handling on member removal.
+- **Guests & RSVPs (`/guests`):** Summary metrics bar, ceremony-level invite checkboxes, `maxGuests >= attendingCount` conflict guard, CSV bulk import modal with row validation preview (`parseGuestCsv`), email invite/reminder status tracking, `Copy Link`, and `Share on WhatsApp` (`wa.me`) deep links.
+- **INR Expenses (`/expenses`):** Pure spend/committed tracking formatted in `en-IN` INR, category spend breakdown bars, and ceremony/vendor linking (omitting budgets/variance per V1 non-goals).
+- **Vendors & Discovery (`/vendors`):** `My Vendors` CRUD (retaining historical expenses with `vendorId = null` on vendor removal) and `Discover Nearby` Kalyan vendor catalog (`DISCOVER_VENDORS_CATALOG`) with duplicate import protection.
+- **Website Builder (`/website`):** Theme selection (`Classic Indian`, `Minimal Elegant`, `Modern Celebration`), draft/publish toggle, shared gallery visibility toggle, welcome message editor, and permanent `/w/[slug]` URL.
+- **Photos & QR Gallery (`/photos`):** Event album tabs + `Other / Wedding Memories`, 15 MB image MIME upload validation, printable QR standee card generated with `qrcode` (SVG & PNG downloads + print mode), and guest access toggles.
+- **Ceremony Livestream (`/livestream`):** YouTube URL parser (`parseYouTubeVideoId`) with live `youtube-nocookie.com` embed preview.
+- **Settings & Family Members (`/settings`):** Wedding profile editor and Admin-enforced collaborator management (invite, revoke, role switch, remove member with last-Admin guard and task unassignment).
+
+### 6. Zero-Login Public Guest Portal (`(public)`)
+- **Hosted Wedding Website (`/w/[slug]`):** Public couple page reflecting selected theme, draft unpublished state, chronological schedule, optional livestream embed, and optional gallery preview.
+- **Private Guest Invitation & RSVP (`/invite/[token]`):** Account-free personalized invite displaying only `guest.invitedEventIds` ceremonies and editable RSVP submission bounded to `1..maxGuests`.
+- **Shared QR Photo Gallery (`/g/[token]`):** Mobile-friendly album viewer and guest photo uploader (`isEnabled` and `guestUploadEnabled` guards) without delete controls for guests.
+
+### 7. Responsive & Cross-Browser Polish
+- Audited and verified responsive layouts across mobile (`320px`, `375px`), tablet (`768px`), and desktop (`1274px`, `1440px`) viewports with zero horizontal overflow, clean Chromium native `<select>` alignment, single-line dashboard headers, and zero hydration errors.
+
+---
+
+## Staged Next Milestones
+
+- **Backend Persistence & Auth (`Phase 1`):** Implement MongoDB Atlas connection, Mongoose schemas from `DATABASE_DESIGN.md`, HTTP-only session cookies + signup/login `/api/*` endpoints, and wire `useWorkspace()` mutations to server routes.
+- **Cloudflare R2 & Email Delivery (`Phase 2`):** Add R2 presigned photo uploads (`MAX_PHOTO_SIZE_BYTES = 15 MB`), `noindex` security headers on private routes, and Resend transactional emails for member invites, guest invitations, and reminders.
+- **Live Vendor Search & Verification (`Phase 3`):** Wire Google Places API proxy behind `/api/weddings/[id]/vendors/search`, add API/integration test coverage, and complete production deployment checks.

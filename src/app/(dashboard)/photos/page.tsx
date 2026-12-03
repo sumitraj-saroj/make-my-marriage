@@ -213,8 +213,8 @@ export default function PhotosPage() {
           {/* Upload Panel */}
           <section className="rounded-2xl border border-[#E7E2DA] bg-white p-5 space-y-4">
             <div className="flex flex-col md:flex-row md:items-end gap-3">
-              <div className="flex-1">
-                <label htmlFor="photo-title" className="block text-xs font-semibold text-[#18181B] mb-1">
+              <div className="flex-1 min-w-0">
+                <label htmlFor="photo-title" className="block text-xs font-semibold text-[#18181B] mb-1.5">
                   Caption (optional)
                 </label>
                 <input
@@ -223,19 +223,19 @@ export default function PhotosPage() {
                   value={uploadTitle}
                   onChange={(e) => setUploadTitle(e.target.value)}
                   placeholder="e.g. Haldi ceremony family portrait"
-                  className="w-full min-h-[44px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3.5 text-sm text-[#18181B]"
+                  className="w-full h-[44px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3.5 text-sm text-[#18181B] focus-visible:outline-none focus-visible:border-[#7C2D36] focus-visible:ring-[3px] focus-visible:ring-[#7C2D36]/20"
                 />
               </div>
 
-              <div className="w-full md:w-60">
-                <label htmlFor="photo-album" className="block text-xs font-semibold text-[#18181B] mb-1">
+              <div className="w-full md:w-auto shrink-0">
+                <label htmlFor="photo-album" className="block text-xs font-semibold text-[#18181B] mb-1.5">
                   Album
                 </label>
                 <select
                   id="photo-album"
                   value={uploadAlbumId}
                   onChange={(e) => setUploadAlbumId(e.target.value)}
-                  className="w-full h-[44px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3 text-sm text-[#18181B] leading-[42px] whitespace-nowrap overflow-hidden text-ellipsis"
+                  className="w-full md:w-auto h-[44px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] pl-3 pr-2 text-sm text-[#18181B] leading-[42px] whitespace-nowrap overflow-hidden text-ellipsis focus-visible:outline-none focus-visible:border-[#7C2D36] focus-visible:ring-[3px] focus-visible:ring-[#7C2D36]/20 cursor-pointer"
                 >
                   <option value="">Other / Wedding Memories</option>
                   {events.map((ev) => (
@@ -246,7 +246,7 @@ export default function PhotosPage() {
                 </select>
               </div>
 
-              <label className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-full bg-[#7C2D36] hover:bg-[#63222A] px-5 text-sm font-medium text-[#FAF8F5] shadow-sm cursor-pointer shrink-0">
+              <label className="h-[44px] inline-flex items-center justify-center gap-2 rounded-full bg-[#7C2D36] hover:bg-[#63222A] px-5 text-sm font-medium text-[#FAF8F5] shadow-sm cursor-pointer shrink-0 whitespace-nowrap">
                 <Upload className="w-4 h-4" />
                 Upload Photo
                 <input

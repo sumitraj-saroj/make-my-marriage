@@ -112,6 +112,7 @@ export interface WeddingEvent {
   mapUrl: string | null;
   description: string;
   dressCode: string;
+  coverDataUrl?: string | null;
 }
 
 export interface WeddingTask {

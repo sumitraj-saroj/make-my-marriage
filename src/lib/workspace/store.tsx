@@ -21,12 +21,16 @@ import type {
   WeddingWorkspaceState,
 } from "@/types/wedding";
 import { createInitialWorkspaceState } from "./seed";
+import { formatInrFromPaise } from "@/lib/format/inr";
 import {
-  ALLOWED_IMAGE_MIME_TYPES,
-  MAX_PHOTO_SIZE_BYTES,
   createCapabilityToken,
   createId,
+  isValidEmail,
   parseYouTubeVideoId,
+  rupeesToPaise,
+  slugifyWebsiteSlug,
+  sortEventsChronologically,
+  validateImageFile,
   type ParsedGuestCsvRow,
 } from "./helpers";
 
@@ -48,6 +52,7 @@ export interface EventDeleteImpact {
 
 interface WorkspaceContextValue {
   state: WeddingWorkspaceState;
+  hydrated: boolean;
   activeMember: WeddingMember;
   setActiveMemberId: (memberId: string) => void;
   resetDemoData: () => void;
@@ -66,11 +71,12 @@ interface WorkspaceContextValue {
     coverDataUrl?: string | null;
   }) => void;
   updateWebsiteSettings: (patch: {
+    slug?: string;
     theme?: WebsiteThemeId;
     isPublished?: boolean;
     welcomeMessage?: string;
     showGallery?: boolean;
-  }) => void;
+  }) => ActionResult;
   updateGallerySettings: (patch: {
     isEnabled?: boolean;
     guestUploadEnabled?: boolean;
@@ -94,6 +100,7 @@ interface WorkspaceContextValue {
     mapUrl: string | null;
     description: string;
     dressCode: string;
+    coverDataUrl?: string | null;
   }) => ActionResult;
   updateEvent: (eventId: string, patch: Partial<Omit<WeddingEvent, "id">>) => ActionResult;
   getEventDeleteImpact: (eventId: string) => EventDeleteImpact;
@@ -144,14 +151,19 @@ interface WorkspaceContextValue {
   // Expenses
   addExpense: (input: {
     title: string;
-    amountPaise: number;
+    amountRupees: number;
     expenseDate: string;
     category: ExpenseCategory;
     eventId: string | null;
     vendorId: string | null;
     notes: string;
-  }) => void;
-  updateExpense: (expenseId: string, patch: Partial<Omit<WeddingExpense, "id">>) => void;
+  }) => ActionResult;
+  updateExpense: (
+    expenseId: string,
+    patch: Partial<Omit<WeddingExpense, "id" | "amountPaise">> & {
+      amountRupees?: number;
+    }
+  ) => ActionResult;
   deleteExpense: (expenseId: string) => void;
 
   // Vendors
@@ -163,12 +175,17 @@ interface WorkspaceContextValue {
     email: string | null;
     address: string | null;
     website: string | null;
-    agreedCostPaise: number | null;
+    agreedCostRupees: number | null;
     eventIds: string[];
     notes: string;
-  }) => void;
+  }) => ActionResult;
   addVendorFromDiscovery: (vendor: DiscoveredVendor) => ActionResult;
-  updateVendor: (vendorId: string, patch: Partial<Omit<WeddingVendor, "id">>) => void;
+  updateVendor: (
+    vendorId: string,
+    patch: Partial<Omit<WeddingVendor, "id" | "agreedCostPaise">> & {
+      agreedCostRupees?: number | null;
+    }
+  ) => ActionResult;
   deleteVendor: (vendorId: string) => void;
 
   // Photos
@@ -315,11 +332,24 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
 
   const updateWebsiteSettings = useCallback(
     (patch: {
+      slug?: string;
       theme?: WebsiteThemeId;
       isPublished?: boolean;
       welcomeMessage?: string;
       showGallery?: boolean;
-    }) => {
+    }): ActionResult => {
+      let nextSlug: string | undefined;
+      if (patch.slug !== undefined) {
+        const normalized = slugifyWebsiteSlug(patch.slug);
+        if (normalized.length < 3) {
+          return {
+            ok: false,
+            error: "Website address must contain at least 3 letters or numbers.",
+          };
+        }
+        nextSlug = normalized;
+      }
+
       setState((prev) => ({
         ...prev,
         wedding: {
@@ -327,9 +357,11 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
           website: {
             ...prev.wedding.website,
             ...patch,
+            ...(nextSlug !== undefined ? { slug: nextSlug } : {}),
           },
         },
       }));
+      return { ok: true };
     },
     []
   );
@@ -386,7 +418,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         return { ok: false, error: "Only Admins can invite Wedding Members." };
       }
       const normalized = email.trim().toLowerCase();
-      if (!normalized || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)) {
+      if (!normalized || !isValidEmail(normalized)) {
         return { ok: false, error: "Please enter a valid email address." };
       }
       if (state.members.some((m) => m.email.toLowerCase() === normalized)) {
@@ -505,6 +537,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       mapUrl: string | null;
       description: string;
       dressCode: string;
+      coverDataUrl?: string | null;
     }): ActionResult => {
       if (!input.name.trim()) {
         return { ok: false, error: "Event name is required." };
@@ -517,13 +550,12 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         id: createId("evt"),
         ...input,
         name: input.name.trim(),
+        coverDataUrl: input.coverDataUrl ?? null,
       };
 
       setState((prev) => ({
         ...prev,
-        events: [...prev.events, newEvent].sort(
-          (a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime()
-        ),
+        events: sortEventsChronologically([...prev.events, newEvent]),
       }));
       return { ok: true };
     },
@@ -543,9 +575,9 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
 
       setState((prev) => ({
         ...prev,
-        events: prev.events
-          .map((ev) => (ev.id === eventId ? { ...ev, ...patch } : ev))
-          .sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime()),
+        events: sortEventsChronologically(
+          prev.events.map((ev) => (ev.id === eventId ? { ...ev, ...patch } : ev))
+        ),
       }));
       return { ok: true };
     },
@@ -643,7 +675,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         phone: input.phone?.trim() || null,
         maxGuests: Math.max(1, Math.floor(input.maxGuests)),
         invitedEventIds: input.invitedEventIds,
-        inviteToken: createCapabilityToken(8),
+        inviteToken: createCapabilityToken(24),
         invitation: {
           sentAt: null,
           lastSentAt: null,
@@ -737,7 +769,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
           phone: row.phone,
           maxGuests: row.maxGuests,
           invitedEventIds: defaultEventIds,
-          inviteToken: createCapabilityToken(8),
+          inviteToken: createCapabilityToken(24),
           invitation: {
             sentAt: null,
             lastSentAt: null,
@@ -831,65 +863,77 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const sendBulkInvites = useCallback(
     (guestIds?: string[]) => {
       const now = new Date().toISOString();
+      const selectedSet = guestIds ? new Set(guestIds) : null;
+      const matchesInvite = (g: WeddingGuest) =>
+        selectedSet ? selectedSet.has(g.id) : g.invitation.sentAt === null;
+
       let queuedCount = 0;
       let skippedNoEmail = 0;
-      const selectedSet = guestIds ? new Set(guestIds) : null;
+      for (const g of state.guests) {
+        if (!matchesInvite(g)) continue;
+        if (g.email) queuedCount += 1;
+        else skippedNoEmail += 1;
+      }
 
-      setState((prev) => ({
-        ...prev,
-        guests: prev.guests.map((g) => {
-          const matches = selectedSet ? selectedSet.has(g.id) : g.invitation.sentAt === null;
-          if (!matches) return g;
-          if (!g.email) {
-            skippedNoEmail += 1;
-            return g;
-          }
-          queuedCount += 1;
-          return {
-            ...g,
-            invitation: {
-              ...g.invitation,
-              sentAt: g.invitation.sentAt ?? now,
-              lastSentAt: now,
-            },
-          };
-        }),
-      }));
+      if (queuedCount > 0) {
+        setState((prev) => ({
+          ...prev,
+          guests: prev.guests.map((g) => {
+            if (!matchesInvite(g) || !g.email) return g;
+            return {
+              ...g,
+              invitation: {
+                ...g.invitation,
+                sentAt: g.invitation.sentAt ?? now,
+                lastSentAt: now,
+              },
+            };
+          }),
+        }));
+      }
 
       return { queuedCount, skippedNoEmail };
     },
-    []
+    [state.guests]
   );
 
-  const sendPendingReminders = useCallback((guestIds?: string[]) => {
-    const now = new Date().toISOString();
-    let queuedCount = 0;
-    let skippedNoEmail = 0;
-    const selectedSet = guestIds ? new Set(guestIds) : null;
+  const sendPendingReminders = useCallback(
+    (guestIds?: string[]) => {
+      const now = new Date().toISOString();
+      const selectedSet = guestIds ? new Set(guestIds) : null;
+      const matchesReminder = (g: WeddingGuest) =>
+        g.rsvp.status === "PENDING" &&
+        (selectedSet ? selectedSet.has(g.id) : g.invitation.sentAt !== null);
 
-    setState((prev) => ({
-      ...prev,
-      guests: prev.guests.map((g) => {
-        const matches = selectedSet ? selectedSet.has(g.id) : g.rsvp.status === "PENDING";
-        if (!matches || g.rsvp.status !== "PENDING") return g;
-        if (!g.email) {
-          skippedNoEmail += 1;
-          return g;
-        }
-        queuedCount += 1;
-        return {
-          ...g,
-          invitation: {
-            ...g.invitation,
-            lastReminderAt: now,
-            reminderCount: g.invitation.reminderCount + 1,
-          },
-        };
-      }),
-    }));
+      let queuedCount = 0;
+      let skippedNoEmail = 0;
+      for (const g of state.guests) {
+        if (!matchesReminder(g)) continue;
+        if (g.email) queuedCount += 1;
+        else skippedNoEmail += 1;
+      }
 
-    return { queuedCount, skippedNoEmail };
-  }, []);
+      if (queuedCount > 0) {
+        setState((prev) => ({
+          ...prev,
+          guests: prev.guests.map((g) => {
+            if (!matchesReminder(g) || !g.email) return g;
+            return {
+              ...g,
+              invitation: {
+                ...g.invitation,
+                lastReminderAt: now,
+                reminderCount: g.invitation.reminderCount + 1,
+              },
+            };
+          }),
+        }));
+      }
+
+      return { queuedCount, skippedNoEmail };
+    },
+    [state.guests]
+  );
 
   const markInviteOpened = useCallback((inviteToken: string) => {
     const now = new Date().toISOString();
@@ -912,10 +956,15 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       const target = state.guests.find((g) => g.inviteToken === inviteToken);
       if (!target) return { ok: false, error: "Invitation link is invalid." };
 
-      if (status === "ATTENDING" && (attendingCount < 1 || attendingCount > target.maxGuests)) {
+      if (
+        status === "ATTENDING" &&
+        (!Number.isInteger(attendingCount) ||
+          attendingCount < 1 ||
+          attendingCount > target.maxGuests)
+      ) {
         return {
           ok: false,
-          error: `Please select between 1 and ${target.maxGuests} guests.`,
+          error: `Please select a whole number between 1 and ${target.maxGuests} guests.`,
         };
       }
 
@@ -947,18 +996,31 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const addExpense = useCallback(
     (input: {
       title: string;
-      amountPaise: number;
+      amountRupees: number;
       expenseDate: string;
       category: ExpenseCategory;
       eventId: string | null;
       vendorId: string | null;
       notes: string;
-    }) => {
+    }): ActionResult => {
+      if (!input.title.trim()) {
+        return { ok: false, error: "Please enter an expense description." };
+      }
+      if (!Number.isFinite(input.amountRupees) || input.amountRupees <= 0) {
+        return {
+          ok: false,
+          error: `Please enter an amount greater than ${formatInrFromPaise(0)}.`,
+        };
+      }
       const expense: WeddingExpense = {
         id: createId("exp"),
-        ...input,
         title: input.title.trim(),
-        amountPaise: Math.max(0, Math.round(input.amountPaise)),
+        amountPaise: Math.max(1, rupeesToPaise(input.amountRupees)),
+        expenseDate: input.expenseDate,
+        category: input.category,
+        eventId: input.eventId,
+        vendorId: input.vendorId,
+        notes: input.notes,
       };
       setState((prev) => ({
         ...prev,
@@ -966,18 +1028,45 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
           b.expenseDate.localeCompare(a.expenseDate)
         ),
       }));
+      return { ok: true };
     },
     []
   );
 
   const updateExpense = useCallback(
-    (expenseId: string, patch: Partial<Omit<WeddingExpense, "id">>) => {
+    (
+      expenseId: string,
+      patch: Partial<Omit<WeddingExpense, "id" | "amountPaise">> & {
+        amountRupees?: number;
+      }
+    ): ActionResult => {
+      if (patch.title !== undefined && !patch.title.trim()) {
+        return { ok: false, error: "Please enter an expense description." };
+      }
+      if (
+        patch.amountRupees !== undefined &&
+        (!Number.isFinite(patch.amountRupees) || patch.amountRupees <= 0)
+      ) {
+        return {
+          ok: false,
+          error: `Please enter an amount greater than ${formatInrFromPaise(0)}.`,
+        };
+      }
+      const { amountRupees, ...rest } = patch;
+      const nextPatch: Partial<Omit<WeddingExpense, "id">> = {
+        ...rest,
+        ...(rest.title !== undefined ? { title: rest.title.trim() } : {}),
+        ...(amountRupees !== undefined
+          ? { amountPaise: Math.max(1, rupeesToPaise(amountRupees)) }
+          : {}),
+      };
       setState((prev) => ({
         ...prev,
         expenses: prev.expenses
-          .map((ex) => (ex.id === expenseId ? { ...ex, ...patch } : ex))
+          .map((ex) => (ex.id === expenseId ? { ...ex, ...nextPatch } : ex))
           .sort((a, b) => b.expenseDate.localeCompare(a.expenseDate)),
       }));
+      return { ok: true };
     },
     []
   );
@@ -998,14 +1087,26 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       email: string | null;
       address: string | null;
       website: string | null;
-      agreedCostPaise: number | null;
+      agreedCostRupees: number | null;
       eventIds: string[];
       notes: string;
-    }) => {
+    }): ActionResult => {
+      if (!input.name.trim()) {
+        return { ok: false, error: "Please enter the vendor name." };
+      }
+      if (
+        input.agreedCostRupees !== null &&
+        (!Number.isFinite(input.agreedCostRupees) || input.agreedCostRupees < 0)
+      ) {
+        return { ok: false, error: "Agreed cost must be 0 or higher." };
+      }
+      const { agreedCostRupees, ...rest } = input;
       const vendor: WeddingVendor = {
         id: createId("vnd"),
-        ...input,
+        ...rest,
         name: input.name.trim(),
+        agreedCostPaise:
+          agreedCostRupees !== null ? rupeesToPaise(agreedCostRupees) : null,
         source: "MANUAL",
         externalPlaceId: null,
       };
@@ -1013,6 +1114,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         ...prev,
         vendors: [...prev.vendors, vendor].sort((a, b) => a.name.localeCompare(b.name)),
       }));
+      return { ok: true };
     },
     []
   );
@@ -1048,13 +1150,40 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   );
 
   const updateVendor = useCallback(
-    (vendorId: string, patch: Partial<Omit<WeddingVendor, "id">>) => {
+    (
+      vendorId: string,
+      patch: Partial<Omit<WeddingVendor, "id" | "agreedCostPaise">> & {
+        agreedCostRupees?: number | null;
+      }
+    ): ActionResult => {
+      if (patch.name !== undefined && !patch.name.trim()) {
+        return { ok: false, error: "Please enter the vendor name." };
+      }
+      if (
+        patch.agreedCostRupees !== undefined &&
+        patch.agreedCostRupees !== null &&
+        (!Number.isFinite(patch.agreedCostRupees) || patch.agreedCostRupees < 0)
+      ) {
+        return { ok: false, error: "Agreed cost must be 0 or higher." };
+      }
+      const { agreedCostRupees, ...rest } = patch;
+      const nextPatch: Partial<Omit<WeddingVendor, "id">> = {
+        ...rest,
+        ...(rest.name !== undefined ? { name: rest.name.trim() } : {}),
+        ...(agreedCostRupees !== undefined
+          ? {
+              agreedCostPaise:
+                agreedCostRupees !== null ? rupeesToPaise(agreedCostRupees) : null,
+            }
+          : {}),
+      };
       setState((prev) => ({
         ...prev,
         vendors: prev.vendors
-          .map((v) => (v.id === vendorId ? { ...v, ...patch } : v))
+          .map((v) => (v.id === vendorId ? { ...v, ...nextPatch } : v))
           .sort((a, b) => a.name.localeCompare(b.name)),
       }));
+      return { ok: true };
     },
     []
   );
@@ -1084,19 +1213,11 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         }
       }
 
+      const validationError = validateImageFile(input.file);
+      if (validationError) {
+        return { ok: false, error: validationError };
+      }
       const mime = input.file.type.toLowerCase();
-      if (
-        !ALLOWED_IMAGE_MIME_TYPES.includes(mime as (typeof ALLOWED_IMAGE_MIME_TYPES)[number])
-      ) {
-        return {
-          ok: false,
-          error: "Only JPEG, PNG, HEIC, HEIF, and WebP photos are supported in V1 (no videos).",
-        };
-      }
-
-      if (input.file.size < 1 || input.file.size > MAX_PHOTO_SIZE_BYTES) {
-        return { ok: false, error: "Photo must be 15 MB or smaller." };
-      }
 
       const tone = TONE_PALETTES[state.photos.length % TONE_PALETTES.length];
       const photo: WeddingPhoto = {
@@ -1128,6 +1249,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const value = useMemo<WorkspaceContextValue>(
     () => ({
       state,
+      hydrated,
       activeMember,
       setActiveMemberId,
       resetDemoData,
@@ -1168,6 +1290,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     }),
     [
       state,
+      hydrated,
       activeMember,
       setActiveMemberId,
       resetDemoData,

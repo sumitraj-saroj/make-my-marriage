@@ -123,20 +123,10 @@ export default function ExpensesPage() {
     e.preventDefault();
     setFormError(null);
 
-    if (!form.title.trim()) {
-      setFormError("Please enter an expense description.");
-      return;
-    }
-
     const rupees = Number(form.amountRupees);
-    if (!Number.isFinite(rupees) || rupees <= 0) {
-      setFormError("Please enter an amount greater than ₹0.");
-      return;
-    }
-
     const payload = {
       title: form.title.trim(),
-      amountPaise: Math.round(rupees * 100),
+      amountRupees: rupees,
       expenseDate: form.expenseDate || new Date().toISOString().slice(0, 10),
       category: form.category,
       eventId: form.eventId || null,
@@ -144,10 +134,12 @@ export default function ExpensesPage() {
       notes: form.notes.trim(),
     };
 
-    if (editingId) {
-      updateExpense(editingId, payload);
-    } else {
-      addExpense(payload);
+    const res = editingId
+      ? updateExpense(editingId, payload)
+      : addExpense(payload);
+    if (!res.ok) {
+      setFormError(res.error ?? "Please check the expense details.");
+      return;
     }
 
     setIsFormOpen(false);

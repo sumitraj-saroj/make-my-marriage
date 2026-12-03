@@ -6,7 +6,11 @@ import { useParams } from "next/navigation";
 import { Calendar, Clock, ExternalLink, Images, MapPin, Radio, Sparkles } from "lucide-react";
 import { useWorkspace } from "@/lib/workspace/store";
 import { getWeddingCountdown } from "@/lib/format/countdown";
-import { formatEventDateLabel, formatEventTimeLabel } from "@/lib/workspace/helpers";
+import {
+  formatEventDateLabel,
+  formatEventTimeLabel,
+  sortEventsChronologically,
+} from "@/lib/workspace/helpers";
 import { EVENT_TYPE_LABELS } from "@/lib/workspace/labels";
 import { JharokhaHeaderArch, JharokhaMonogram } from "@/components/landing/ArchMotif";
 
@@ -16,10 +20,7 @@ export default function PublicWeddingWebsitePage() {
   const { wedding, events, photos } = state;
 
   const sortedEvents = useMemo(
-    () =>
-      [...events].sort(
-        (a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime()
-      ),
+    () => sortEventsChronologically(events),
     [events]
   );
 
@@ -132,6 +133,18 @@ export default function PublicWeddingWebsitePage() {
               {wedding.website.welcomeMessage}
             </p>
           )}
+
+          {wedding.coverDataUrl && (
+            <div className="max-w-3xl mx-auto pt-4">
+              <div className="overflow-hidden rounded-2xl border border-[#E7E2DA] aspect-[16/7] shadow-sm">
+                <img
+                  src={wedding.coverDataUrl}
+                  alt={`${wedding.title} wedding cover`}
+                  className="w-full h-full object-cover"
+                />
+              </div>
+            </div>
+          )}
         </div>
       </header>
 
@@ -153,6 +166,15 @@ export default function PublicWeddingWebsitePage() {
                 key={ev.id}
                 className={`rounded-2xl border p-6 space-y-3 ${cardSurface}`}
               >
+                {ev.coverDataUrl && (
+                  <div className="overflow-hidden rounded-xl border border-[#E7E2DA] aspect-[16/7]">
+                    <img
+                      src={ev.coverDataUrl}
+                      alt={`${ev.name} cover`}
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                )}
                 <span className={`inline-block rounded-full border border-[#B8863B]/45 bg-[#FAF8F5] px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${accentColor}`}>
                   {EVENT_TYPE_LABELS[ev.type]}
                 </span>

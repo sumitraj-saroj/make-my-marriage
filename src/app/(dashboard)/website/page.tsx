@@ -13,6 +13,8 @@ export default function WebsiteBuilderPage() {
   const { website } = wedding;
 
   const [welcomeDraft, setWelcomeDraft] = useState(website.welcomeMessage);
+  const [slugDraft, setSlugDraft] = useState(website.slug);
+  const [slugError, setSlugError] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
@@ -21,6 +23,11 @@ export default function WebsiteBuilderPage() {
   useEffect(() => {
     setOrigin(window.location.origin);
   }, []);
+
+  useEffect(() => {
+    setWelcomeDraft(website.welcomeMessage);
+    setSlugDraft(website.slug);
+  }, [website.welcomeMessage, website.slug]);
 
   const publicPath = `/w/${website.slug}`;
   const fullPublicUrl = `${origin}${publicPath}`;
@@ -40,6 +47,17 @@ export default function WebsiteBuilderPage() {
     e.preventDefault();
     updateWebsiteSettings({ welcomeMessage: welcomeDraft.trim() });
     showSaved("Updated wedding website welcome message.");
+  };
+
+  const handleSaveSlug = (e: React.FormEvent) => {
+    e.preventDefault();
+    setSlugError(null);
+    const res = updateWebsiteSettings({ slug: slugDraft });
+    if (!res.ok) {
+      setSlugError(res.error ?? "Unable to update website address.");
+      return;
+    }
+    showSaved("Updated public wedding website address.");
   };
 
   const handleCopyUrl = async () => {
@@ -113,8 +131,34 @@ export default function WebsiteBuilderPage() {
             <p className="font-mono text-sm text-[#18181B] break-all">
               {publicPath}
             </p>
+            <form onSubmit={handleSaveSlug} className="mt-2 flex flex-wrap items-center gap-2">
+              <label htmlFor="website-slug-input" className="sr-only">
+                Custom website address slug
+              </label>
+              <div className="inline-flex items-center rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3 min-h-[38px]">
+                <span className="font-mono text-xs text-[#57534E]">/w/</span>
+                <input
+                  id="website-slug-input"
+                  type="text"
+                  value={slugDraft}
+                  onChange={(e) => setSlugDraft(e.target.value)}
+                  className="bg-transparent font-mono text-xs text-[#18181B] focus:outline-none min-w-[180px]"
+                />
+              </div>
+              <button
+                type="submit"
+                className="min-h-[38px] rounded-full border border-[#D8CEC2] bg-white hover:bg-[#FAF8F5] px-4 text-xs font-medium text-[#18181B] cursor-pointer"
+              >
+                Update Slug
+              </button>
+            </form>
+            {slugError && (
+              <p role="alert" className="text-xs font-medium text-[#991B1B]">
+                {slugError}
+              </p>
+            )}
             <p className="text-xs text-[#57534E]">
-              This custom slug is permanently reserved for {wedding.title}.
+              Shareable custom link for {wedding.title}.
             </p>
           </div>
 

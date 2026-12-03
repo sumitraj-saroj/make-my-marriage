@@ -5,7 +5,11 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { Calendar, CheckCircle2, ExternalLink, MapPin, Sparkles } from "lucide-react";
 import { useWorkspace } from "@/lib/workspace/store";
-import { formatEventDateLabel, formatEventTimeLabel } from "@/lib/workspace/helpers";
+import {
+  formatEventDateLabel,
+  formatEventTimeLabel,
+  sortEventsChronologically,
+} from "@/lib/workspace/helpers";
 import { JharokhaMonogram } from "@/components/landing/ArchMotif";
 import type { RsvpStatus } from "@/types/wedding";
 
@@ -22,9 +26,7 @@ export default function GuestPrivateInvitePage() {
   const invitedEvents = useMemo(() => {
     if (!guest) return [];
     const allowed = new Set(guest.invitedEventIds);
-    return [...events]
-      .filter((ev) => allowed.has(ev.id))
-      .sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime());
+    return sortEventsChronologically(events.filter((ev) => allowed.has(ev.id)));
   }, [events, guest]);
 
   const [choice, setChoice] = useState<Exclude<RsvpStatus, "PENDING">>(() =>
@@ -36,6 +38,12 @@ export default function GuestPrivateInvitePage() {
   });
   const [rsvpError, setRsvpError] = useState<string | null>(null);
   const [rsvpSaved, setRsvpSaved] = useState(false);
+
+  useEffect(() => {
+    if (!guest) return;
+    setChoice(guest.rsvp.status === "NOT_ATTENDING" ? "NOT_ATTENDING" : "ATTENDING");
+    setAttendingCount(guest.rsvp.attendingCount > 0 ? guest.rsvp.attendingCount : 1);
+  }, [guest?.id, guest?.rsvp.status, guest?.rsvp.attendingCount]);
 
   useEffect(() => {
     if (guest && !guest.invitation.openedAt) {

@@ -8,6 +8,100 @@ export const ALLOWED_IMAGE_MIME_TYPES = [
 
 export const MAX_PHOTO_SIZE_BYTES = 15 * 1024 * 1024; // 15 MB per PRD & System Design
 
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const MIME_EXTENSION_MAP: Record<string, string> = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+  "image/heic": "heic",
+  "image/heif": "heif",
+};
+
+/**
+ * Validate standard email address syntax.
+ */
+export function isValidEmail(email: string): boolean {
+  return EMAIL_PATTERN.test(email.trim());
+}
+
+/**
+ * Convert an INR rupee input amount into integer paise.
+ */
+export function rupeesToPaise(rupees: number): number {
+  return Math.round(rupees * 100);
+}
+
+/**
+ * Normalize a custom wedding website slug to lowercase URL-safe kebab-case.
+ */
+export function slugifyWebsiteSlug(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, "-")
+    .replace(/-{2,}/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+/**
+ * Sort events chronologically by start timestamp without mutating the source array.
+ */
+export function sortEventsChronologically<T extends { startsAt: string }>(
+  events: readonly T[]
+): T[] {
+  return [...events].sort(
+    (a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime()
+  );
+}
+
+/**
+ * Resolve a download file extension from an image MIME type.
+ */
+export function getImageExtensionFromMime(mimeType: string): string {
+  return MIME_EXTENSION_MAP[mimeType.toLowerCase()] ?? "jpg";
+}
+
+/**
+ * Validate an image file against V1 MIME type and 15 MB size limits.
+ */
+export function validateImageFile(file: File): string | null {
+  const mime = file.type.toLowerCase();
+  if (!ALLOWED_IMAGE_MIME_TYPES.includes(mime as (typeof ALLOWED_IMAGE_MIME_TYPES)[number])) {
+    return "Only JPEG, PNG, HEIC, HEIF, and WebP photos are supported in V1 (no videos).";
+  }
+  if (file.size < 1 || file.size > MAX_PHOTO_SIZE_BYTES) {
+    return "Photo must be 15 MB or smaller.";
+  }
+  return null;
+}
+
+/**
+ * Validate and read an image file as a base64 Data URL for local workspace persistence.
+ */
+export function readImageFileAsDataUrl(
+  file: File
+): Promise<{ ok: true; dataUrl: string } | { ok: false; error: string }> {
+  const validationError = validateImageFile(file);
+  if (validationError) {
+    return Promise.resolve({ ok: false, error: validationError });
+  }
+  return new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string" && reader.result) {
+        resolve({ ok: true, dataUrl: reader.result });
+      } else {
+        resolve({ ok: false, error: "Could not read image file." });
+      }
+    };
+    reader.onerror = () => {
+      resolve({ ok: false, error: "Could not read image file." });
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
 export function createId(prefix: string): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
     return `${prefix}_${crypto.randomUUID().slice(0, 8)}`;
@@ -15,13 +109,25 @@ export function createId(prefix: string): string {
   return `${prefix}_${Math.random().toString(36).slice(2, 10)}`;
 }
 
-export function createCapabilityToken(length = 12): string {
+/**
+ * Generate an unpredictable capability token using Web Crypto randomness.
+ */
+export function createCapabilityToken(length = 24): string {
   const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
-  let result = "";
-  for (let i = 0; i < length; i += 1) {
-    result += alphabet[Math.floor(Math.random() * alphabet.length)];
+  if (typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function") {
+    const bytes = new Uint8Array(length);
+    crypto.getRandomValues(bytes);
+    let result = "";
+    for (let i = 0; i < length; i += 1) {
+      result += alphabet[bytes[i] % alphabet.length];
+    }
+    return result;
   }
-  return result;
+  let fallback = "";
+  for (let i = 0; i < length; i += 1) {
+    fallback += alphabet[Math.floor(Math.random() * alphabet.length)];
+  }
+  return fallback;
 }
 
 /**
@@ -109,6 +215,13 @@ export function toLocalTimeInputValue(isoDate: string, timeZone = "Asia/Kolkata"
   return formatted === "24:00" ? "00:00" : formatted;
 }
 
+export interface CsvColumnMapping {
+  nameIdx: number;
+  emailIdx: number;
+  phoneIdx: number;
+  maxIdx: number;
+}
+
 export interface ParsedGuestCsvRow {
   rowNumber: number;
   name: string;
@@ -144,9 +257,14 @@ function splitCsvLine(line: string): string[] {
 }
 
 /**
- * Parse CSV text into validated guest import rows (Name, Email, Phone, Max Guests).
+ * Parse CSV text into validated guest import rows with auto-detected or user-mapped columns.
  */
-export function parseGuestCsv(csvText: string): {
+export function parseGuestCsv(
+  csvText: string,
+  columnMapping?: Partial<CsvColumnMapping>
+): {
+  headers: string[];
+  mapping: CsvColumnMapping;
   rows: ParsedGuestCsvRow[];
   headerError: string | null;
 } {
@@ -159,35 +277,60 @@ export function parseGuestCsv(csvText: string): {
 
   if (lines.length < 2) {
     return {
+      headers: [],
+      mapping: { nameIdx: -1, emailIdx: -1, phoneIdx: -1, maxIdx: -1 },
       rows: [],
       headerError: "Include a header row and at least one guest row.",
     };
   }
 
-  const headers = splitCsvLine(lines[0]).map((h) => h.toLowerCase());
-  const nameIdx = headers.findIndex((h) => h.includes("name"));
-  const emailIdx = headers.findIndex((h) => h.includes("email"));
-  const phoneIdx = headers.findIndex((h) => h.includes("phone") || h.includes("mobile"));
-  const maxIdx = headers.findIndex((h) => h.includes("max") || h.includes("guest") || h.includes("count"));
+  const rawHeaders = splitCsvLine(lines[0]);
+  const headers = rawHeaders.map((h) => h.toLowerCase());
+  const detected: CsvColumnMapping = {
+    nameIdx: headers.findIndex((h) => h.includes("name")),
+    emailIdx: headers.findIndex((h) => h.includes("email")),
+    phoneIdx: headers.findIndex((h) => h.includes("phone") || h.includes("mobile")),
+    maxIdx: headers.findIndex(
+      (h) => h.includes("max") || h.includes("guest") || h.includes("count")
+    ),
+  };
 
-  if (nameIdx === -1) {
+  const mapping: CsvColumnMapping = {
+    nameIdx: columnMapping?.nameIdx !== undefined ? columnMapping.nameIdx : detected.nameIdx,
+    emailIdx: columnMapping?.emailIdx !== undefined ? columnMapping.emailIdx : detected.emailIdx,
+    phoneIdx: columnMapping?.phoneIdx !== undefined ? columnMapping.phoneIdx : detected.phoneIdx,
+    maxIdx: columnMapping?.maxIdx !== undefined ? columnMapping.maxIdx : detected.maxIdx,
+  };
+
+  if (mapping.nameIdx < 0 || mapping.nameIdx >= rawHeaders.length) {
     return {
+      headers: rawHeaders,
+      mapping,
       rows: [],
-      headerError: 'CSV header must include a "Name" column (e.g. Name,Email,Phone,Max Guests).',
+      headerError: 'Map or include a "Name" column (e.g. Name,Email,Phone,Max Guests).',
     };
   }
 
   const rows: ParsedGuestCsvRow[] = lines.slice(1, 501).map((line, idx) => {
     const cols = splitCsvLine(line);
-    const name = (cols[nameIdx] ?? "").trim();
-    const rawEmail = emailIdx >= 0 ? (cols[emailIdx] ?? "").trim() : "";
-    const rawPhone = phoneIdx >= 0 ? (cols[phoneIdx] ?? "").trim() : "";
-    const rawMax = maxIdx >= 0 ? (cols[maxIdx] ?? "").trim() : "1";
+    const name = (cols[mapping.nameIdx] ?? "").trim();
+    const rawEmail =
+      mapping.emailIdx >= 0 && mapping.emailIdx < cols.length
+        ? (cols[mapping.emailIdx] ?? "").trim()
+        : "";
+    const rawPhone =
+      mapping.phoneIdx >= 0 && mapping.phoneIdx < cols.length
+        ? (cols[mapping.phoneIdx] ?? "").trim()
+        : "";
+    const rawMax =
+      mapping.maxIdx >= 0 && mapping.maxIdx < cols.length
+        ? (cols[mapping.maxIdx] ?? "").trim()
+        : "1";
 
     let error: string | null = null;
     if (!name) {
       error = "Missing guest name";
-    } else if (rawEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail)) {
+    } else if (rawEmail && !isValidEmail(rawEmail)) {
       error = "Invalid email format";
     }
 
@@ -206,5 +349,5 @@ export function parseGuestCsv(csvText: string): {
     };
   });
 
-  return { rows, headerError: null };
+  return { headers: rawHeaders, mapping, rows, headerError: null };
 }

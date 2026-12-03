@@ -6,6 +6,7 @@ import {
   Calendar,
   Clock,
   ExternalLink,
+  ImagePlus,
   MapPin,
   Pencil,
   Plus,
@@ -17,6 +18,8 @@ import { useWorkspace } from "@/lib/workspace/store";
 import {
   formatEventDateLabel,
   formatEventTimeLabel,
+  readImageFileAsDataUrl,
+  sortEventsChronologically,
   toLocalDateInputValue,
   toLocalTimeInputValue,
 } from "@/lib/workspace/helpers";
@@ -39,6 +42,7 @@ interface EventFormState {
   mapUrl: string;
   dressCode: string;
   description: string;
+  coverDataUrl: string | null;
 }
 
 function makeEmptyForm(defaultDate: string): EventFormState {
@@ -54,6 +58,7 @@ function makeEmptyForm(defaultDate: string): EventFormState {
     mapUrl: "",
     dressCode: "",
     description: "",
+    coverDataUrl: null,
   };
 }
 
@@ -62,10 +67,7 @@ export default function EventsPage() {
   const timeZone = state.wedding.timeZone;
 
   const sortedEvents = useMemo(
-    () =>
-      [...state.events].sort(
-        (a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime()
-      ),
+    () => sortEventsChronologically(state.events),
     [state.events]
   );
 
@@ -114,9 +116,23 @@ export default function EventsPage() {
       mapUrl: ev.mapUrl ?? "",
       dressCode: ev.dressCode,
       description: ev.description,
+      coverDataUrl: ev.coverDataUrl ?? null,
     });
     setFormError(null);
     setIsFormOpen(true);
+  };
+
+  const handleCoverUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setFormError(null);
+    const result = await readImageFileAsDataUrl(file);
+    if (!result.ok) {
+      setFormError(result.error);
+      return;
+    }
+    setForm((f) => ({ ...f, coverDataUrl: result.dataUrl }));
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -152,6 +168,7 @@ export default function EventsPage() {
       mapUrl: form.mapUrl.trim() || null,
       dressCode: form.dressCode.trim(),
       description: form.description.trim(),
+      coverDataUrl: form.coverDataUrl,
     };
 
     const result = editingId
@@ -230,7 +247,7 @@ export default function EventsPage() {
               id="event-type-filter"
               value={typeFilter}
               onChange={(e) => setTypeFilter(e.target.value as EventType | "ALL")}
-              className="h-[36px] w-auto rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] pl-3 pr-1.5 text-xs font-medium text-[#18181B] leading-[34px] whitespace-nowrap focus-visible:outline-none focus-visible:border-[#7C2D36] focus-visible:ring-3 focus-visible:ring-[#7C2D36]/20 cursor-pointer"
+              className="h-[36px] w-auto rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] pl-3 pr-1.5 text-xs font-medium text-[#18181B] leading-[34px] whitespace-nowrap overflow-hidden text-ellipsis focus-visible:outline-none focus-visible:border-[#7C2D36] focus-visible:ring-3 focus-visible:ring-[#7C2D36]/20 cursor-pointer"
             >
               <option value="ALL">All Events ({state.events.length})</option>
               {EVENT_PRESET_TYPES.map((t) => (
@@ -268,6 +285,15 @@ export default function EventsPage() {
                 className="rounded-2xl border border-[#E7E2DA] bg-white p-5 flex flex-col justify-between gap-4 hover:border-[#D8CEC2] transition-colors"
               >
                 <div>
+                  {ev.coverDataUrl && (
+                    <div className="mb-3 overflow-hidden rounded-xl border border-[#E7E2DA] aspect-[16/7]">
+                      <img
+                        src={ev.coverDataUrl}
+                        alt={`${ev.name} cover`}
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
+                  )}
                   <div className="flex items-start justify-between gap-3">
                     <div>
                       <span className="inline-flex items-center rounded-full border border-[#B8863B]/45 bg-[#FAF8F5] px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#7C2D36]">
@@ -403,7 +429,7 @@ export default function EventsPage() {
                     id="ev-type"
                     value={form.type}
                     onChange={(e) => setForm((f) => ({ ...f, type: e.target.value as EventType }))}
-                    className="w-full h-[44px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3.5 text-sm text-[#18181B] leading-[42px] whitespace-nowrap focus-visible:outline-none focus-visible:border-[#7C2D36] focus-visible:ring-3 focus-visible:ring-[#7C2D36]/20"
+                    className="w-full h-[44px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3.5 text-sm text-[#18181B] leading-[42px] whitespace-nowrap overflow-hidden text-ellipsis focus-visible:outline-none focus-visible:border-[#7C2D36] focus-visible:ring-3 focus-visible:ring-[#7C2D36]/20"
                   >
                     {EVENT_PRESET_TYPES.map((t) => (
                       <option key={t} value={t}>
@@ -540,6 +566,43 @@ export default function EventsPage() {
                   placeholder="Timings, rituals, or helpful details for guests..."
                   className="w-full rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] p-3 text-sm text-[#18181B] placeholder:text-[#78716C] focus-visible:outline-none focus-visible:border-[#7C2D36] focus-visible:ring-3 focus-visible:ring-[#7C2D36]/20"
                 />
+              </div>
+
+              <div className="space-y-2">
+                <span className="block text-xs font-semibold text-[#18181B]">
+                  Cover Image (optional)
+                </span>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <label className="min-h-[38px] inline-flex items-center gap-2 rounded-full border border-[#D8CEC2] bg-[#FAF8F5] hover:bg-[#F3EFE8] px-3.5 text-xs font-medium text-[#18181B] cursor-pointer">
+                    <ImagePlus className="w-3.5 h-3.5 text-[#7C2D36]" />
+                    {form.coverDataUrl ? "Replace Cover Image" : "Upload Cover Image"}
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/heic,image/heif,image/webp"
+                      onChange={handleCoverUpload}
+                      className="sr-only"
+                    />
+                  </label>
+                  {form.coverDataUrl && (
+                    <button
+                      type="button"
+                      onClick={() => setForm((f) => ({ ...f, coverDataUrl: null }))}
+                      className="min-h-[38px] inline-flex items-center gap-1 rounded-full border border-[#E7E2DA] bg-white hover:bg-red-50 px-3 text-xs font-medium text-[#991B1B] cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                      Remove
+                    </button>
+                  )}
+                </div>
+                {form.coverDataUrl && (
+                  <div className="overflow-hidden rounded-xl border border-[#E7E2DA] max-w-xs aspect-[16/8]">
+                    <img
+                      src={form.coverDataUrl}
+                      alt="Event cover preview"
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                )}
               </div>
 
               {formError && (

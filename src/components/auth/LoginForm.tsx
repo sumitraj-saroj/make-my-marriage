@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertCircle, Check, CheckCircle2, Eye, EyeOff, Loader2 } from "lucide-react";
+import { isValidEmail } from "@/lib/workspace/helpers";
 
 type NoticeState = {
   kind: "info";
@@ -26,7 +27,7 @@ export function LoginForm() {
     let valid = true;
     const trimmedEmail = email.trim();
 
-    if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+    if (!trimmedEmail || !isValidEmail(trimmedEmail)) {
       setEmailError("Please enter a valid email address.");
       valid = false;
     } else {

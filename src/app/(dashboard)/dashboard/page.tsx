@@ -20,7 +20,11 @@ import {
 import { useWorkspace } from "@/lib/workspace/store";
 import { getWeddingCountdown } from "@/lib/format/countdown";
 import { formatInrFromPaise } from "@/lib/format/inr";
-import { formatEventDateLabel, formatEventTimeLabel } from "@/lib/workspace/helpers";
+import {
+  formatEventDateLabel,
+  formatEventTimeLabel,
+  sortEventsChronologically,
+} from "@/lib/workspace/helpers";
 
 export default function DashboardPage() {
   const { state, updateTask } = useWorkspace();
@@ -32,9 +36,7 @@ export default function DashboardPage() {
   const attendingPeople = guests.reduce((sum, g) => sum + g.rsvp.attendingCount, 0);
   const totalExpensesPaise = expenses.reduce((sum, ex) => sum + ex.amountPaise, 0);
 
-  const upcomingEvents = [...events]
-    .sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime())
-    .slice(0, 4);
+  const upcomingEvents = sortEventsChronologically(events).slice(0, 4);
 
   const upcomingTasks = [...tasks]
     .filter((t) => t.status !== "COMPLETED")
@@ -273,7 +275,7 @@ export default function DashboardPage() {
                         <div className="text-sm font-medium text-[#18181B] group-hover:text-[#7C2D36] transition-colors truncate">
                           {task.title}
                         </div>
-                        <div className="text-xs text-[#57534E] mt-0.5">
+                        <div className="text-xs text-[#57534E] mt-0.5 tabular-nums">
                           {assignee ? `${assignee.name} (${assignee.relation})` : "Unassigned"}
                           {task.dueDate ? ` · Due ${task.dueDate}` : ""}
                         </div>

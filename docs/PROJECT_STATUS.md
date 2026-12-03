@@ -31,15 +31,15 @@ Live progress tracker for **Make My Marriage** alongside the architecture docs i
 
 ### 5. Bride & Groom Planning Workspace (`(dashboard)`)
 - **Dashboard Overview (`/dashboard`):** Wedding countdown banner, quick actions, 6 live metric cards, upcoming rituals, and upcoming tasks with one-click completion.
-- **Wedding Events (`/events`):** Chronological ceremony schedule, preset Indian wedding ceremony pills (`Roka` through `Reception` + `Custom`), Create/Edit Event modal, and cascade delete confirmation displaying impact counts (`getEventDeleteImpact`).
+- **Wedding Events (`/events`):** Chronological ceremony schedule, preset Indian wedding ceremony pills (`Roka` through `Reception` + `Custom`), Create/Edit Event modal with optional cover image upload, and cascade delete confirmation displaying impact counts (`getEventDeleteImpact`).
 - **Checklist & Tasks (`/tasks`):** `All Tasks`, `My Tasks`, and `Completed` tabs, filters (status, ceremony, assigned member, priority), inline status updates, and `Unassigned` handling on member removal.
-- **Guests & RSVPs (`/guests`):** Summary metrics bar, ceremony-level invite checkboxes, `maxGuests >= attendingCount` conflict guard, CSV bulk import modal with row validation preview (`parseGuestCsv`), email invite/reminder status tracking, `Copy Link`, and `Share on WhatsApp` (`wa.me`) deep links.
+- **Guests & RSVPs (`/guests`):** Summary metrics bar, ceremony-level invite checkboxes, `maxGuests >= attendingCount` conflict guard, CSV bulk import modal with column mapping (`Name`, `Email`, `Phone`, `Max Guests`) and row validation preview (`parseGuestCsv`), email invite/reminder status tracking, `Copy Link`, and `Share on WhatsApp` (`wa.me`) deep links.
 - **INR Expenses (`/expenses`):** Pure spend/committed tracking formatted in `en-IN` INR, category spend breakdown bars, and ceremony/vendor linking (omitting budgets/variance per V1 non-goals).
 - **Vendors & Discovery (`/vendors`):** `My Vendors` CRUD (retaining historical expenses with `vendorId = null` on vendor removal) and `Discover Nearby` Kalyan vendor catalog (`DISCOVER_VENDORS_CATALOG`) with duplicate import protection.
-- **Website Builder (`/website`):** Theme selection (`Classic Indian`, `Minimal Elegant`, `Modern Celebration`), draft/publish toggle, shared gallery visibility toggle, welcome message editor, and permanent `/w/[slug]` URL.
-- **Photos & QR Gallery (`/photos`):** Event album tabs + `Other / Wedding Memories`, 15 MB image MIME upload validation, printable QR standee card generated with `qrcode` (SVG & PNG downloads + print mode), and guest access toggles.
+- **Website Builder (`/website`):** Theme selection (`Classic Indian`, `Minimal Elegant`, `Modern Celebration`), draft/publish toggle, shared gallery visibility toggle, welcome message editor, and editable `/w/[slug]` URL.
+- **Photos & QR Gallery (`/photos`):** Event album tabs + `Other / Wedding Memories`, 15 MB image MIME upload validation, MIME-aware and seeded SVG photo downloads, printable QR standee card generated with `qrcode` (SVG & PNG downloads + print mode), and guest access toggles.
 - **Ceremony Livestream (`/livestream`):** YouTube URL parser (`parseYouTubeVideoId`) with live `youtube-nocookie.com` embed preview.
-- **Settings & Family Members (`/settings`):** Wedding profile editor and Admin-enforced collaborator management (invite, revoke, role switch, remove member with last-Admin guard and task unassignment).
+- **Settings & Family Members (`/settings`):** Wedding profile editor (including city/state and cover photo upload) and Admin-only collaborator management (hiding member lists and invites from Managers, with invite, revoke, role switch, and remove member with last-Admin guard and task unassignment).
 
 ### 6. Zero-Login Public Guest Portal (`(public)`)
 - **Hosted Wedding Website (`/w/[slug]`):** Public couple page reflecting selected theme, draft unpublished state, chronological schedule, optional livestream embed, and optional gallery preview.
@@ -48,6 +48,7 @@ Live progress tracker for **Make My Marriage** alongside the architecture docs i
 
 ### 7. Responsive & Cross-Browser Polish
 - Audited and verified responsive layouts across mobile (`320px`, `375px`), tablet (`768px`), and desktop (`1274px`, `1440px`) viewports with zero horizontal overflow, clean Chromium native `<select>` alignment, single-line dashboard headers, and zero hydration errors.
+- Completed full-repo standards and spec audit fixes: Web Crypto capability tokens, integer RSVP validation, post-hydration form synchronization, centralized paise conversion, and aligned `Modern Celebration` theme preview tokens.
 
 ---
 

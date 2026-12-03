@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { Check, ExternalLink, Radio, Trash2 } from "lucide-react";
 import { useWorkspace } from "@/lib/workspace/store";
@@ -13,6 +13,10 @@ export default function LivestreamPage() {
   const [urlInput, setUrlInput] = useState(wedding.livestream.youtubeUrl ?? "");
   const [error, setError] = useState<string | null>(null);
   const [savedText, setSavedText] = useState<string | null>(null);
+
+  useEffect(() => {
+    setUrlInput(wedding.livestream.youtubeUrl ?? "");
+  }, [wedding.livestream.youtubeUrl]);
 
   const previewId = parseYouTubeVideoId(urlInput);
 

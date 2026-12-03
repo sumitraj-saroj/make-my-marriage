@@ -400,7 +400,7 @@ export default function TasksPage() {
                     onChange={(e) =>
                       updateTask(task.id, { status: e.target.value as TaskStatus })
                     }
-                    className="h-[38px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-2.5 text-xs text-[#18181B] leading-[36px] whitespace-nowrap cursor-pointer"
+                    className="h-[38px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] pl-2.5 pr-1.5 text-xs text-[#18181B] leading-[36px] whitespace-nowrap overflow-hidden text-ellipsis cursor-pointer"
                   >
                     <option value="TODO">To Do</option>
                     <option value="IN_PROGRESS">In Progress</option>
@@ -542,7 +542,7 @@ export default function TasksPage() {
                     id="task-priority"
                     value={form.priority}
                     onChange={(e) => setForm((f) => ({ ...f, priority: e.target.value as TaskPriority }))}
-                    className="w-full h-[44px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3 text-sm text-[#18181B] leading-[42px] whitespace-nowrap"
+                    className="w-full h-[44px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3 text-sm text-[#18181B] leading-[42px] whitespace-nowrap overflow-hidden text-ellipsis"
                   >
                     <option value="HIGH">High</option>
                     <option value="MEDIUM">Medium</option>
@@ -557,7 +557,7 @@ export default function TasksPage() {
                     id="task-status"
                     value={form.status}
                     onChange={(e) => setForm((f) => ({ ...f, status: e.target.value as TaskStatus }))}
-                    className="w-full h-[44px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3 text-sm text-[#18181B] leading-[42px] whitespace-nowrap"
+                    className="w-full h-[44px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3 text-sm text-[#18181B] leading-[42px] whitespace-nowrap overflow-hidden text-ellipsis"
                   >
                     <option value="TODO">To Do</option>
                     <option value="IN_PROGRESS">In Progress</option>

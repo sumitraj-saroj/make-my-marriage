@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { Camera, Check, Lock, Upload } from "lucide-react";
 import { useWorkspace } from "@/lib/workspace/store";
+import { readImageFileAsDataUrl } from "@/lib/workspace/helpers";
 import { JharokhaMonogram } from "@/components/landing/ArchMotif";
 
 export default function GuestPublicGalleryPage() {
@@ -62,33 +63,34 @@ export default function GuestPublicGalleryPage() {
     );
   }
 
-  const handleGuestUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleGuestUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
     setError(null);
     setSuccessMsg(null);
 
-    const reader = new FileReader();
-    reader.onload = () => {
-      const dataUrl = typeof reader.result === "string" ? reader.result : "";
-      const res = uploadPhoto({
-        title: caption.trim() || file.name.replace(/\.[^.]+$/, ""),
-        albumEventId: uploadAlbumId || null,
-        uploadedByType: "GUEST",
-        uploadedByLabel: guestName.trim() || "Wedding Guest",
-        file,
-        dataUrl,
-      });
+    const readResult = await readImageFileAsDataUrl(file);
+    if (!readResult.ok) {
+      setError(readResult.error);
+      return;
+    }
 
-      if (!res.ok) {
-        setError(res.error ?? "Unable to upload photo.");
-      } else {
-        setCaption("");
-        setSuccessMsg("Your photo is now live in the couple's wedding gallery.");
-      }
-    };
-    reader.readAsDataURL(file);
-    e.target.value = "";
+    const res = uploadPhoto({
+      title: caption.trim() || file.name.replace(/\.[^.]+$/, ""),
+      albumEventId: uploadAlbumId || null,
+      uploadedByType: "GUEST",
+      uploadedByLabel: guestName.trim() || "Wedding Guest",
+      file,
+      dataUrl: readResult.dataUrl,
+    });
+
+    if (!res.ok) {
+      setError(res.error ?? "Unable to upload photo.");
+    } else {
+      setCaption("");
+      setSuccessMsg("Your photo is now live in the couple's wedding gallery.");
+    }
   };
 
   return (

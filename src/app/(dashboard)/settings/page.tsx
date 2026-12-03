@@ -1,21 +1,26 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   Check,
   Crown,
   Globe,
+  ImagePlus,
   Images,
   Radio,
   ShieldAlert,
   Trash2,
   UserPlus,
   Users,
+  X,
 } from "lucide-react";
 import { useWorkspace } from "@/lib/workspace/store";
 import { COMMON_TIMEZONES } from "@/lib/workspace/labels";
-import { formatEventDateLabel } from "@/lib/workspace/helpers";
+import {
+  formatEventDateLabel,
+  readImageFileAsDataUrl,
+} from "@/lib/workspace/helpers";
 import type { MemberRole } from "@/types/wedding";
 
 export default function SettingsPage() {
@@ -42,8 +47,38 @@ export default function SettingsPage() {
     state: wedding.location.state,
     formattedAddress: wedding.location.formattedAddress,
     description: wedding.description,
+    coverDataUrl: wedding.coverDataUrl,
   });
+  const [coverError, setCoverError] = useState<string | null>(null);
   const [detailsSaved, setDetailsSaved] = useState(false);
+
+  useEffect(() => {
+    setDetails({
+      brideName: wedding.brideName,
+      groomName: wedding.groomName,
+      title: wedding.title,
+      weddingDate: wedding.weddingDate,
+      timeZone: wedding.timeZone,
+      city: wedding.location.city,
+      state: wedding.location.state,
+      formattedAddress: wedding.location.formattedAddress,
+      description: wedding.description,
+      coverDataUrl: wedding.coverDataUrl,
+    });
+  }, [wedding]);
+
+  const handleCoverUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setCoverError(null);
+    const result = await readImageFileAsDataUrl(file);
+    if (!result.ok) {
+      setCoverError(result.error);
+      return;
+    }
+    setDetails((d) => ({ ...d, coverDataUrl: result.dataUrl }));
+  };
 
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteRole, setInviteRole] = useState<MemberRole>("MANAGER");
@@ -60,12 +95,13 @@ export default function SettingsPage() {
       title: details.title.trim() || `${details.groomName} & ${details.brideName}`,
       weddingDate: details.weddingDate || wedding.weddingDate,
       timeZone: details.timeZone,
-      city: details.city.trim(),
-      state: details.state.trim(),
+      city: details.city.trim() || wedding.location.city,
+      state: details.state.trim() || wedding.location.state,
       formattedAddress:
         details.formattedAddress.trim() ||
-        `${details.city.trim()}, ${details.state.trim()}`,
+        [details.city.trim(), details.state.trim()].filter(Boolean).join(", "),
       description: details.description.trim(),
+      coverDataUrl: details.coverDataUrl,
     });
     setDetailsSaved(true);
     window.setTimeout(() => setDetailsSaved(false), 2500);
@@ -221,7 +257,7 @@ export default function SettingsPage() {
               id="set-tz"
               value={details.timeZone}
               onChange={(e) => setDetails((d) => ({ ...d, timeZone: e.target.value }))}
-              className="w-full h-[44px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3 text-sm text-[#18181B] leading-[42px] whitespace-nowrap"
+              className="w-full h-[44px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3 text-sm text-[#18181B] leading-[42px] whitespace-nowrap overflow-hidden text-ellipsis"
             >
               {COMMON_TIMEZONES.map((tz) => (
                 <option key={tz} value={tz}>
@@ -232,7 +268,7 @@ export default function SettingsPage() {
           </div>
           <div>
             <label htmlFor="set-address" className="block text-xs font-semibold text-[#18181B] mb-1">
-              Primary City / Location
+              Display Location
             </label>
             <input
               id="set-address"
@@ -242,6 +278,75 @@ export default function SettingsPage() {
               className="w-full min-h-[44px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3.5 text-sm text-[#18181B]"
             />
           </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label htmlFor="set-city" className="block text-xs font-semibold text-[#18181B] mb-1">
+              City
+            </label>
+            <input
+              id="set-city"
+              type="text"
+              value={details.city}
+              onChange={(e) => setDetails((d) => ({ ...d, city: e.target.value }))}
+              className="w-full min-h-[44px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3.5 text-sm text-[#18181B]"
+            />
+          </div>
+          <div>
+            <label htmlFor="set-state" className="block text-xs font-semibold text-[#18181B] mb-1">
+              State
+            </label>
+            <input
+              id="set-state"
+              type="text"
+              value={details.state}
+              onChange={(e) => setDetails((d) => ({ ...d, state: e.target.value }))}
+              className="w-full min-h-[44px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3.5 text-sm text-[#18181B]"
+            />
+          </div>
+        </div>
+
+        <div className="space-y-2">
+          <span className="block text-xs font-semibold text-[#18181B]">
+            Wedding Cover Photo (shown on public website)
+          </span>
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="min-h-[40px] inline-flex items-center gap-2 rounded-full border border-[#D8CEC2] bg-[#FAF8F5] hover:bg-[#F3EFE8] px-4 text-xs font-medium text-[#18181B] cursor-pointer">
+              <ImagePlus className="w-4 h-4 text-[#7C2D36]" />
+              {details.coverDataUrl ? "Replace Cover Photo" : "Upload Cover Photo"}
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/heic,image/heif,image/webp"
+                onChange={handleCoverUpload}
+                className="sr-only"
+              />
+            </label>
+            {details.coverDataUrl && (
+              <button
+                type="button"
+                onClick={() => setDetails((d) => ({ ...d, coverDataUrl: null }))}
+                className="min-h-[40px] inline-flex items-center gap-1.5 rounded-full border border-[#E7E2DA] bg-white hover:bg-red-50 px-3.5 text-xs font-medium text-[#991B1B] cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+                Remove Cover
+              </button>
+            )}
+          </div>
+          {coverError && (
+            <p role="alert" className="text-xs font-medium text-[#991B1B]">
+              {coverError}
+            </p>
+          )}
+          {details.coverDataUrl && (
+            <div className="mt-2 overflow-hidden rounded-xl border border-[#E7E2DA] max-w-md aspect-[16/9]">
+              <img
+                src={details.coverDataUrl}
+                alt={`${details.title} wedding cover preview`}
+                className="w-full h-full object-cover"
+              />
+            </div>
+          )}
         </div>
 
         <div>
@@ -287,177 +392,172 @@ export default function SettingsPage() {
           </span>
         </div>
 
-        {!isAdmin && (
+        {!isAdmin ? (
           <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 flex items-start gap-3 text-xs text-[#78350F]">
             <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
             <p>
-              <strong>Manager View:</strong> Only Wedding Admins can invite members, change roles, or remove family collaborators. Switch to <strong>Sumit</strong> or <strong>Princi</strong> in the top bar to test Admin controls.
+              <strong>Admin Access Required:</strong> Wedding Managers cannot view or manage Wedding Member invitations and roles. Switch to an Admin account in the sidebar to manage family access.
             </p>
           </div>
-        )}
-
-        {memberNotice && (
-          <div
-            role="status"
-            aria-live="polite"
-            className={`rounded-xl border px-4 py-3 text-xs font-medium ${
-              memberNotice.type === "error"
-                ? "border-red-200 bg-red-50 text-[#991B1B]"
-                : "border-[#B8863B]/45 bg-[#FAF8F5] text-[#18181B]"
-            }`}
-          >
-            {memberNotice.text}
-          </div>
-        )}
-
-        {/* Invite Member Form (Admin only) */}
-        <form
-          onSubmit={handleInviteSubmit}
-          className="rounded-xl border border-[#E7E2DA] bg-[#FAF8F5] p-4 flex flex-col sm:flex-row sm:items-end gap-3"
-        >
-          <div className="flex-1">
-            <label htmlFor="invite-email" className="block text-xs font-semibold text-[#18181B] mb-1">
-              Invite Family Member by Email
-            </label>
-            <input
-              id="invite-email"
-              type="email"
-              disabled={!isAdmin}
-              value={inviteEmail}
-              onChange={(e) => setInviteEmail(e.target.value)}
-              placeholder="relative@example.com"
-              className="w-full min-h-[42px] rounded-xl border border-[#D8CEC2] bg-white px-3.5 text-sm text-[#18181B] disabled:opacity-60"
-            />
-          </div>
-          <div className="w-full sm:w-44">
-            <label htmlFor="invite-role" className="block text-xs font-semibold text-[#18181B] mb-1">
-              Role
-            </label>
-            <select
-              id="invite-role"
-              disabled={!isAdmin}
-              value={inviteRole}
-              onChange={(e) => setInviteRole(e.target.value as MemberRole)}
-              className="w-full h-[42px] rounded-xl border border-[#D8CEC2] bg-white px-3 text-sm text-[#18181B] leading-[40px] whitespace-nowrap disabled:opacity-60"
-            >
-              <option value="MANAGER">Wedding Manager</option>
-              <option value="ADMIN">Wedding Admin</option>
-            </select>
-          </div>
-          <button
-            type="submit"
-            disabled={!isAdmin}
-            className="min-h-[42px] inline-flex items-center justify-center gap-1.5 rounded-full bg-[#7C2D36] hover:bg-[#63222A] disabled:opacity-50 px-5 text-xs font-medium text-[#FAF8F5] cursor-pointer"
-          >
-            <UserPlus className="w-3.5 h-3.5" />
-            Send Invite
-          </button>
-        </form>
-
-        {/* Active Members List */}
-        <div className="space-y-2.5">
-          {members.map((m) => (
-            <div
-              key={m.id}
-              className="rounded-xl border border-[#E7E2DA] bg-white px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-            >
-              <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <p className="text-sm font-semibold text-[#18181B]">{m.name}</p>
-                  <span className="rounded-full bg-[#F3EFE8] px-2.5 py-0.5 text-[11px] font-medium text-[#57534E]">
-                    {m.relation}
-                  </span>
-                  {m.role === "ADMIN" && (
-                    <span className="rounded-full border border-[#B8863B]/45 bg-[#FAF8F5] px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#7C2D36]">
-                      Admin
-                    </span>
-                  )}
-                </div>
-                <p className="text-xs text-[#57534E]">
-                  {m.email} · Joined {formatEventDateLabel(m.joinedAt)}
-                </p>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <select
-                  aria-label={`Role for ${m.name}`}
-                  disabled={!isAdmin}
-                  value={m.role}
-                  onChange={(e) => {
-                    const res = updateMemberRole(m.id, e.target.value as MemberRole);
-                    setMemberNotice(
-                      res.ok
-                        ? { type: "success", text: `Updated ${m.name}'s role.` }
-                        : { type: "error", text: res.error ?? "Cannot update role." }
-                    );
-                  }}
-                  className="h-[38px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3 text-xs text-[#18181B] leading-[36px] whitespace-nowrap disabled:opacity-60"
-                >
-                  <option value="ADMIN">Admin</option>
-                  <option value="MANAGER">Manager</option>
-                </select>
-
-                <button
-                  type="button"
-                  disabled={!isAdmin}
-                  onClick={() => {
-                    const res = removeMember(m.id);
-                    setMemberNotice(
-                      res.ok
-                        ? {
-                            type: "success",
-                            text: `Removed ${m.name}. Any tasks assigned to them are now Unassigned.`,
-                          }
-                        : { type: "error", text: res.error ?? "Cannot remove member." }
-                    );
-                  }}
-                  aria-label={`Remove ${m.name}`}
-                  className="min-h-[38px] min-w-[38px] inline-flex items-center justify-center rounded-xl border border-[#E7E2DA] bg-[#FAF8F5] hover:bg-red-50 disabled:opacity-40 text-[#57534E] hover:text-[#991B1B] cursor-pointer"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
-
-        {/* Pending Invites */}
-        {pendingInvites.length > 0 && (
-          <div className="pt-2 space-y-2">
-            <p className="text-xs font-semibold uppercase tracking-wider text-[#57534E]">
-              Pending Member Invitations ({pendingInvites.length})
-            </p>
-            {pendingInvites.map((inv) => (
+        ) : (
+          <>
+            {memberNotice && (
               <div
-                key={inv.id}
-                className="rounded-xl border border-dashed border-[#D8CEC2] bg-[#FAF8F5] px-4 py-2.5 flex items-center justify-between gap-3 text-xs"
+                role="status"
+                aria-live="polite"
+                className={`rounded-xl border px-4 py-3 text-xs font-medium ${
+                  memberNotice.type === "error"
+                    ? "border-red-200 bg-red-50 text-[#991B1B]"
+                    : "border-[#B8863B]/45 bg-[#FAF8F5] text-[#18181B]"
+                }`}
               >
-                <div>
-                  <span className="font-medium text-[#18181B]">{inv.email}</span>
-                  <span className="text-[#57534E]">
-                    {" "}
-                    · Invited as {inv.role === "ADMIN" ? "Admin" : "Manager"} on{" "}
-                    {formatEventDateLabel(inv.sentAt)}
-                  </span>
-                </div>
-                {isAdmin && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      revokeMemberInvite(inv.id);
-                      setMemberNotice({
-                        type: "success",
-                        text: `Revoked pending invite for ${inv.email}.`,
-                      });
-                    }}
-                    className="font-medium text-[#991B1B] hover:underline cursor-pointer"
-                  >
-                    Revoke
-                  </button>
-                )}
+                {memberNotice.text}
               </div>
-            ))}
-          </div>
+            )}
+
+            {/* Invite Member Form (Admin only) */}
+            <form
+              onSubmit={handleInviteSubmit}
+              className="rounded-xl border border-[#E7E2DA] bg-[#FAF8F5] p-4 flex flex-col sm:flex-row sm:items-end gap-3"
+            >
+              <div className="flex-1">
+                <label htmlFor="invite-email" className="block text-xs font-semibold text-[#18181B] mb-1">
+                  Invite Family Member by Email
+                </label>
+                <input
+                  id="invite-email"
+                  type="email"
+                  value={inviteEmail}
+                  onChange={(e) => setInviteEmail(e.target.value)}
+                  placeholder="relative@example.com"
+                  className="w-full min-h-[42px] rounded-xl border border-[#D8CEC2] bg-white px-3.5 text-sm text-[#18181B]"
+                />
+              </div>
+              <div className="w-full sm:w-44">
+                <label htmlFor="invite-role" className="block text-xs font-semibold text-[#18181B] mb-1">
+                  Role
+                </label>
+                <select
+                  id="invite-role"
+                  value={inviteRole}
+                  onChange={(e) => setInviteRole(e.target.value as MemberRole)}
+                  className="w-full h-[42px] rounded-xl border border-[#D8CEC2] bg-white px-3 text-sm text-[#18181B] leading-[40px] whitespace-nowrap overflow-hidden text-ellipsis"
+                >
+                  <option value="MANAGER">Wedding Manager</option>
+                  <option value="ADMIN">Wedding Admin</option>
+                </select>
+              </div>
+              <button
+                type="submit"
+                className="min-h-[42px] inline-flex items-center justify-center gap-1.5 rounded-full bg-[#7C2D36] hover:bg-[#63222A] px-5 text-xs font-medium text-[#FAF8F5] cursor-pointer"
+              >
+                <UserPlus className="w-3.5 h-3.5" />
+                Send Invite
+              </button>
+            </form>
+
+            {/* Active Members List */}
+            <div className="space-y-2.5">
+              {members.map((m) => (
+                <div
+                  key={m.id}
+                  className="rounded-xl border border-[#E7E2DA] bg-white px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                >
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="text-sm font-semibold text-[#18181B]">{m.name}</p>
+                      <span className="rounded-full bg-[#F3EFE8] px-2.5 py-0.5 text-[11px] font-medium text-[#57534E]">
+                        {m.relation}
+                      </span>
+                      {m.role === "ADMIN" && (
+                        <span className="rounded-full border border-[#B8863B]/45 bg-[#FAF8F5] px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#7C2D36]">
+                          Admin
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-[#57534E]">
+                      {m.email} · Joined {formatEventDateLabel(m.joinedAt)}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <select
+                      aria-label={`Role for ${m.name}`}
+                      value={m.role}
+                      onChange={(e) => {
+                        const res = updateMemberRole(m.id, e.target.value as MemberRole);
+                        setMemberNotice(
+                          res.ok
+                            ? { type: "success", text: `Updated ${m.name}'s role.` }
+                            : { type: "error", text: res.error ?? "Cannot update role." }
+                        );
+                      }}
+                      className="h-[38px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3 text-xs text-[#18181B] leading-[36px] whitespace-nowrap overflow-hidden text-ellipsis"
+                    >
+                      <option value="ADMIN">Admin</option>
+                      <option value="MANAGER">Manager</option>
+                    </select>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const res = removeMember(m.id);
+                        setMemberNotice(
+                          res.ok
+                            ? {
+                                type: "success",
+                                text: `Removed ${m.name}. Any tasks assigned to them are now Unassigned.`,
+                              }
+                            : { type: "error", text: res.error ?? "Cannot remove member." }
+                        );
+                      }}
+                      aria-label={`Remove ${m.name}`}
+                      className="min-h-[38px] min-w-[38px] inline-flex items-center justify-center rounded-xl border border-[#E7E2DA] bg-[#FAF8F5] hover:bg-red-50 text-[#57534E] hover:text-[#991B1B] cursor-pointer"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Pending Invites */}
+            {pendingInvites.length > 0 && (
+              <div className="pt-2 space-y-2">
+                <p className="text-xs font-semibold uppercase tracking-wider text-[#57534E]">
+                  Pending Member Invitations ({pendingInvites.length})
+                </p>
+                {pendingInvites.map((inv) => (
+                  <div
+                    key={inv.id}
+                    className="rounded-xl border border-dashed border-[#D8CEC2] bg-[#FAF8F5] px-4 py-2.5 flex items-center justify-between gap-3 text-xs"
+                  >
+                    <div>
+                      <span className="font-medium text-[#18181B]">{inv.email}</span>
+                      <span className="text-[#57534E]">
+                        {" "}
+                        · Invited as {inv.role === "ADMIN" ? "Admin" : "Manager"} on{" "}
+                        {formatEventDateLabel(inv.sentAt)}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        revokeMemberInvite(inv.id);
+                        setMemberNotice({
+                          type: "success",
+                          text: `Revoked pending invite for ${inv.email}.`,
+                        });
+                      }}
+                      className="font-medium text-[#991B1B] hover:underline cursor-pointer"
+                    >
+                      Revoke
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </>
         )}
       </section>
     </div>

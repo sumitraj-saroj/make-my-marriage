@@ -23,7 +23,9 @@ import { useWorkspace } from "@/lib/workspace/store";
 import {
   buildWhatsAppShareUrl,
   formatEventDateLabel,
+  isValidEmail,
   parseGuestCsv,
+  type CsvColumnMapping,
   type ParsedGuestCsvRow,
 } from "@/lib/workspace/helpers";
 import { RSVP_STATUS_LABELS } from "@/lib/workspace/labels";
@@ -80,6 +82,7 @@ export default function GuestsPage() {
   const [isCsvOpen, setIsCsvOpen] = useState(false);
   const [csvText, setCsvText] = useState("");
   const [csvDefaultEventIds, setCsvDefaultEventIds] = useState<string[]>([]);
+  const [csvColumnOverrides, setCsvColumnOverrides] = useState<Partial<CsvColumnMapping>>({});
 
   const eventMap = useMemo(
     () => new Map(state.events.map((ev) => [ev.id, ev])),
@@ -118,9 +121,16 @@ export default function GuestsPage() {
   }, [state.guests, searchQuery, rsvpFilter, eventFilter, sentFilter]);
 
   const csvParsed = useMemo(() => {
-    if (!csvText.trim()) return { rows: [] as ParsedGuestCsvRow[], headerError: null };
-    return parseGuestCsv(csvText);
-  }, [csvText]);
+    if (!csvText.trim()) {
+      return {
+        headers: [] as string[],
+        mapping: { nameIdx: -1, emailIdx: -1, phoneIdx: -1, maxIdx: -1 },
+        rows: [] as ParsedGuestCsvRow[],
+        headerError: null,
+      };
+    }
+    return parseGuestCsv(csvText, csvColumnOverrides);
+  }, [csvText, csvColumnOverrides]);
 
   const openAddGuest = () => {
     setEditingGuest(null);
@@ -174,7 +184,7 @@ export default function GuestsPage() {
       return;
     }
 
-    if (form.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
+    if (form.email.trim() && !isValidEmail(form.email)) {
       setFormError("Please enter a valid email address or leave email blank.");
       return;
     }
@@ -223,6 +233,7 @@ export default function GuestsPage() {
     reader.onload = () => {
       if (typeof reader.result === "string") {
         setCsvText(reader.result);
+        setCsvColumnOverrides({});
       }
     };
     reader.readAsText(file);
@@ -230,6 +241,7 @@ export default function GuestsPage() {
 
   const openCsvModal = () => {
     setCsvText("");
+    setCsvColumnOverrides({});
     setCsvDefaultEventIds(state.events.map((ev) => ev.id));
     setIsCsvOpen(true);
   };
@@ -855,7 +867,10 @@ export default function GuestsPage() {
               </label>
               <button
                 type="button"
-                onClick={() => setCsvText(SAMPLE_CSV)}
+                onClick={() => {
+                  setCsvText(SAMPLE_CSV);
+                  setCsvColumnOverrides({});
+                }}
                 className="min-h-[40px] rounded-full border border-[#D8CEC2] bg-white hover:bg-[#FAF8F5] px-4 text-xs font-medium text-[#7C2D36] cursor-pointer"
               >
                 Load Sample CSV
@@ -870,11 +885,63 @@ export default function GuestsPage() {
                 id="csv-textarea"
                 rows={5}
                 value={csvText}
-                onChange={(e) => setCsvText(e.target.value)}
+                onChange={(e) => {
+                  setCsvText(e.target.value);
+                  setCsvColumnOverrides({});
+                }}
                 placeholder={`Name,Email,Phone,Max Guests\nArjun Mehta,arjun@example.com,+91 98200 12345,3`}
                 className="w-full rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] p-3 font-mono text-xs text-[#18181B]"
               />
             </div>
+
+            {csvParsed.headers.length > 0 && (
+              <div className="rounded-xl border border-[#E7E2DA] bg-[#FAF8F5] p-3.5 space-y-2.5">
+                <span className="block text-xs font-semibold text-[#18181B]">
+                  Map CSV Columns
+                </span>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  {(
+                    [
+                      { key: "nameIdx", label: "Name *", allowSkip: false },
+                      { key: "emailIdx", label: "Email", allowSkip: true },
+                      { key: "phoneIdx", label: "Phone", allowSkip: true },
+                      { key: "maxIdx", label: "Max Guests", allowSkip: true },
+                    ] as const
+                  ).map(({ key, label, allowSkip }) => (
+                    <div key={key}>
+                      <label
+                        htmlFor={`csv-map-${key}`}
+                        className="block text-[11px] font-medium text-[#57534E] mb-1"
+                      >
+                        {label}
+                      </label>
+                      <select
+                        id={`csv-map-${key}`}
+                        value={csvParsed.mapping[key]}
+                        onChange={(e) =>
+                          setCsvColumnOverrides((prev) => ({
+                            ...prev,
+                            [key]: Number(e.target.value),
+                          }))
+                        }
+                        className="w-full h-[38px] rounded-xl border border-[#D8CEC2] bg-white px-2.5 text-xs text-[#18181B] leading-[36px] whitespace-nowrap overflow-hidden text-ellipsis"
+                      >
+                        {allowSkip ? (
+                          <option value={-1}>Skip / None</option>
+                        ) : (
+                          <option value={-1}>Select column...</option>
+                        )}
+                        {csvParsed.headers.map((header, idx) => (
+                          <option key={`${header}-${idx}`} value={idx}>
+                            {header || `Column ${idx + 1}`}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             <div>
               <span className="block text-xs font-semibold text-[#18181B] mb-1.5">
@@ -920,7 +987,7 @@ export default function GuestsPage() {
                     key={row.rowNumber}
                     className="flex items-center justify-between gap-2 border-b border-[#E7E2DA]/60 pb-1 last:border-b-0 last:pb-0"
                   >
-                    <span className="truncate font-medium text-[#18181B]">
+                    <span className="truncate font-medium text-[#18181B] tabular-nums">
                       Row {row.rowNumber}: {row.name || "(empty)"} · Max {row.maxGuests}
                     </span>
                     {row.error ? (

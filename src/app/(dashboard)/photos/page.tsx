@@ -17,7 +17,30 @@ import {
   Upload,
 } from "lucide-react";
 import { useWorkspace } from "@/lib/workspace/store";
+import {
+  getImageExtensionFromMime,
+  readImageFileAsDataUrl,
+} from "@/lib/workspace/helpers";
 import { JharokhaMonogram } from "@/components/landing/ArchMotif";
+import type { WeddingPhoto } from "@/types/wedding";
+
+function escapeSvgText(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function buildSeededPhotoSvg(photo: WeddingPhoto, albumName: string): string {
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="900" viewBox="0 0 1200 900">
+  <rect width="1200" height="900" fill="${escapeSvgText(photo.toneBg)}"/>
+  <rect x="36" y="36" width="1128" height="828" rx="28" fill="none" stroke="${escapeSvgText(photo.toneBorder)}" stroke-width="4"/>
+  <text x="84" y="128" font-family="Georgia, serif" font-size="28" letter-spacing="4" fill="${escapeSvgText(photo.toneInk)}">${escapeSvgText(albumName.toUpperCase())}</text>
+  <text x="84" y="450" font-family="Georgia, serif" font-size="60" fill="${escapeSvgText(photo.toneInk)}">${escapeSvgText(photo.title)}</text>
+  <text x="84" y="520" font-family="sans-serif" font-size="28" fill="${escapeSvgText(photo.toneInk)}" opacity="0.8">${escapeSvgText(photo.uploadedByType === "GUEST" ? "Guest upload" : "Family album")} - ${escapeSvgText(photo.uploadedByLabel)}</text>
+</svg>`;
+}
 
 export default function PhotosPage() {
   const { state, activeMember, uploadPhoto, deletePhoto, updateGallerySettings } =
@@ -88,31 +111,58 @@ export default function PhotosPage() {
     return photos.filter((p) => p.albumEventId === albumFilter);
   }, [photos, albumFilter]);
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
     setUploadError(null);
 
-    const reader = new FileReader();
-    reader.onload = () => {
-      const dataUrl = typeof reader.result === "string" ? reader.result : "";
-      const res = uploadPhoto({
-        title: uploadTitle.trim() || file.name.replace(/\.[^.]+$/, ""),
-        albumEventId: uploadAlbumId || null,
-        uploadedByType: "MEMBER",
-        uploadedByLabel: activeMember.name,
-        file,
-        dataUrl,
-      });
-      if (!res.ok) {
-        setUploadError(res.error ?? "Unable to upload photo.");
-      } else {
-        setUploadTitle("");
-        setNotice("Photo added to the shared wedding gallery.");
-      }
-    };
-    reader.readAsDataURL(file);
-    e.target.value = "";
+    const readResult = await readImageFileAsDataUrl(file);
+    if (!readResult.ok) {
+      setUploadError(readResult.error);
+      return;
+    }
+
+    const res = uploadPhoto({
+      title: uploadTitle.trim() || file.name.replace(/\.[^.]+$/, ""),
+      albumEventId: uploadAlbumId || null,
+      uploadedByType: "MEMBER",
+      uploadedByLabel: activeMember.name,
+      file,
+      dataUrl: readResult.dataUrl,
+    });
+    if (!res.ok) {
+      setUploadError(res.error ?? "Unable to upload photo.");
+    } else {
+      setUploadTitle("");
+      setNotice("Photo added to the shared wedding gallery.");
+    }
+  };
+
+  const handleDownloadPhoto = (photo: WeddingPhoto, albumName: string) => {
+    const slugTitle =
+      photo.title
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "") || "wedding-photo";
+
+    if (photo.dataUrl) {
+      const ext = getImageExtensionFromMime(photo.mimeType);
+      const a = document.createElement("a");
+      a.href = photo.dataUrl;
+      a.download = `${slugTitle}.${ext}`;
+      a.click();
+      return;
+    }
+
+    const svg = buildSeededPhotoSvg(photo, albumName);
+    const blob = new Blob([svg], { type: "image/svg+xml;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${slugTitle}.svg`;
+    a.click();
+    URL.revokeObjectURL(url);
   };
 
   const handleDownloadSvg = () => {
@@ -378,16 +428,14 @@ export default function PhotosPage() {
                       </div>
 
                       <div className="flex items-center gap-1.5 shrink-0">
-                        {photo.dataUrl && (
-                          <a
-                            href={photo.dataUrl}
-                            download={`${photo.title.toLowerCase().replace(/\s+/g, "-")}.jpg`}
-                            aria-label={`Download ${photo.title}`}
-                            className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-xl border border-[#E7E2DA] bg-[#FAF8F5] hover:bg-[#F3EFE8] text-[#57534E]"
-                          >
-                            <Download className="w-4 h-4" />
-                          </a>
-                        )}
+                        <button
+                          type="button"
+                          onClick={() => handleDownloadPhoto(photo, albumName)}
+                          aria-label={`Download ${photo.title}`}
+                          className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-xl border border-[#E7E2DA] bg-[#FAF8F5] hover:bg-[#F3EFE8] text-[#57534E] cursor-pointer"
+                        >
+                          <Download className="w-4 h-4" />
+                        </button>
                         <button
                           type="button"
                           onClick={() => deletePhoto(photo.id)}

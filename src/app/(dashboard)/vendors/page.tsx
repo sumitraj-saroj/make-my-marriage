@@ -148,20 +148,9 @@ export default function VendorsPage() {
     e.preventDefault();
     setFormError(null);
 
-    if (!form.name.trim()) {
-      setFormError("Please enter the vendor name.");
-      return;
-    }
-
-    let agreedCostPaise: number | null = null;
-    if (form.agreedCostRupees.trim()) {
-      const val = Number(form.agreedCostRupees);
-      if (!Number.isFinite(val) || val < 0) {
-        setFormError("Agreed cost must be 0 or higher.");
-        return;
-      }
-      agreedCostPaise = Math.round(val * 100);
-    }
+    const agreedCostRupees = form.agreedCostRupees.trim()
+      ? Number(form.agreedCostRupees)
+      : null;
 
     const payload = {
       name: form.name.trim(),
@@ -171,18 +160,23 @@ export default function VendorsPage() {
       email: form.email.trim() || null,
       address: form.address.trim() || null,
       website: form.website.trim() || null,
-      agreedCostPaise,
+      agreedCostRupees,
       eventIds: form.eventIds,
       notes: form.notes.trim(),
     };
 
-    if (editingVendor) {
-      updateVendor(editingVendor.id, payload);
-      setNotice(`Updated vendor ${payload.name}.`);
-    } else {
-      addVendor(payload);
-      setNotice(`Added ${payload.name} to My Vendors.`);
+    const res = editingVendor
+      ? updateVendor(editingVendor.id, payload)
+      : addVendor(payload);
+    if (!res.ok) {
+      setFormError(res.error ?? "Please check the vendor details.");
+      return;
     }
+    setNotice(
+      editingVendor
+        ? `Updated vendor ${payload.name}.`
+        : `Added ${payload.name} to My Vendors.`
+    );
 
     setIsFormOpen(false);
     setEditingVendor(null);

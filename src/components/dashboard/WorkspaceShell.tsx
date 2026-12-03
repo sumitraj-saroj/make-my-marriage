@@ -151,7 +151,7 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
             id="workspace-role-switcher"
             value={activeMember.id}
             onChange={(e) => setActiveMemberId(e.target.value)}
-            className="mt-1.5 w-full rounded-lg border border-[#D8CEC2] bg-white px-2.5 py-1.5 text-xs font-medium text-[#18181B] focus-visible:outline-none focus-visible:border-burgundy"
+            className="mt-1.5 w-full h-[34px] rounded-lg border border-[#D8CEC2] bg-white px-2.5 text-xs font-medium text-[#18181B] leading-[32px] whitespace-nowrap focus-visible:outline-none focus-visible:border-burgundy"
           >
             {members.map((member) => (
               <option key={member.id} value={member.id}>

@@ -229,7 +229,7 @@ export default function EventsPage() {
               id="event-type-filter"
               value={typeFilter}
               onChange={(e) => setTypeFilter(e.target.value as EventType | "ALL")}
-              className="min-h-[36px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3 py-1.5 text-xs font-medium text-[#18181B] focus-visible:outline-none focus-visible:border-[#7C2D36] focus-visible:ring-3 focus-visible:ring-[#7C2D36]/20"
+              className="h-[36px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3 text-xs font-medium text-[#18181B] leading-[34px] whitespace-nowrap focus-visible:outline-none focus-visible:border-[#7C2D36] focus-visible:ring-3 focus-visible:ring-[#7C2D36]/20"
             >
               <option value="ALL">All Events ({state.events.length})</option>
               {EVENT_PRESET_TYPES.map((t) => (
@@ -402,7 +402,7 @@ export default function EventsPage() {
                     id="ev-type"
                     value={form.type}
                     onChange={(e) => setForm((f) => ({ ...f, type: e.target.value as EventType }))}
-                    className="w-full min-h-[44px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3.5 text-sm text-[#18181B] focus-visible:outline-none focus-visible:border-[#7C2D36] focus-visible:ring-3 focus-visible:ring-[#7C2D36]/20"
+                    className="w-full h-[44px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3.5 text-sm text-[#18181B] leading-[42px] whitespace-nowrap focus-visible:outline-none focus-visible:border-[#7C2D36] focus-visible:ring-3 focus-visible:ring-[#7C2D36]/20"
                   >
                     {EVENT_PRESET_TYPES.map((t) => (
                       <option key={t} value={t}>

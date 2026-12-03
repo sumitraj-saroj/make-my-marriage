@@ -221,7 +221,7 @@ export default function SettingsPage() {
               id="set-tz"
               value={details.timeZone}
               onChange={(e) => setDetails((d) => ({ ...d, timeZone: e.target.value }))}
-              className="w-full min-h-[44px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3 text-sm text-[#18181B]"
+              className="w-full h-[44px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3 text-sm text-[#18181B] leading-[42px] whitespace-nowrap"
             >
               {COMMON_TIMEZONES.map((tz) => (
                 <option key={tz} value={tz}>
@@ -338,7 +338,7 @@ export default function SettingsPage() {
               disabled={!isAdmin}
               value={inviteRole}
               onChange={(e) => setInviteRole(e.target.value as MemberRole)}
-              className="w-full min-h-[42px] rounded-xl border border-[#D8CEC2] bg-white px-3 text-sm text-[#18181B] disabled:opacity-60"
+              className="w-full h-[42px] rounded-xl border border-[#D8CEC2] bg-white px-3 text-sm text-[#18181B] leading-[40px] whitespace-nowrap disabled:opacity-60"
             >
               <option value="MANAGER">Wedding Manager</option>
               <option value="ADMIN">Wedding Admin</option>
@@ -391,7 +391,7 @@ export default function SettingsPage() {
                         : { type: "error", text: res.error ?? "Cannot update role." }
                     );
                   }}
-                  className="min-h-[38px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3 text-xs text-[#18181B] disabled:opacity-60"
+                  className="h-[38px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3 text-xs text-[#18181B] leading-[36px] whitespace-nowrap disabled:opacity-60"
                 >
                   <option value="ADMIN">Admin</option>
                   <option value="MANAGER">Manager</option>

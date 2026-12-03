@@ -31,6 +31,13 @@ body {
   overflow-x: hidden;
 }
 
+@layer base {
+  select:not([multiple]) {
+    align-content: center;
+    white-space: nowrap;
+  }
+}
+
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }

@@ -239,7 +239,7 @@ export default function TasksPage() {
               id="filter-task-status"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value as TaskStatus | "ALL")}
-              className="w-full min-h-[40px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3 text-xs text-[#18181B]"
+              className="w-full h-[40px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3 text-xs text-[#18181B] leading-[38px] whitespace-nowrap overflow-hidden text-ellipsis"
             >
               <option value="ALL">All Statuses</option>
               <option value="TODO">To Do</option>
@@ -256,7 +256,7 @@ export default function TasksPage() {
               id="filter-task-event"
               value={eventFilter}
               onChange={(e) => setEventFilter(e.target.value)}
-              className="w-full min-h-[40px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3 text-xs text-[#18181B]"
+              className="w-full h-[40px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3 text-xs text-[#18181B] leading-[38px] whitespace-nowrap overflow-hidden text-ellipsis"
             >
               <option value="ALL">All Events</option>
               <option value="NONE">General Wedding</option>
@@ -276,7 +276,7 @@ export default function TasksPage() {
               id="filter-task-member"
               value={memberFilter}
               onChange={(e) => setMemberFilter(e.target.value)}
-              className="w-full min-h-[40px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3 text-xs text-[#18181B]"
+              className="w-full h-[40px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3 text-xs text-[#18181B] leading-[38px] whitespace-nowrap overflow-hidden text-ellipsis"
             >
               <option value="ALL">Anyone</option>
               <option value="UNASSIGNED">Unassigned</option>
@@ -296,7 +296,7 @@ export default function TasksPage() {
               id="filter-task-priority"
               value={priorityFilter}
               onChange={(e) => setPriorityFilter(e.target.value as TaskPriority | "ALL")}
-              className="w-full min-h-[40px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3 text-xs text-[#18181B]"
+              className="w-full h-[40px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3 text-xs text-[#18181B] leading-[38px] whitespace-nowrap overflow-hidden text-ellipsis"
             >
               <option value="ALL">All Priorities</option>
               <option value="HIGH">High</option>
@@ -400,7 +400,7 @@ export default function TasksPage() {
                     onChange={(e) =>
                       updateTask(task.id, { status: e.target.value as TaskStatus })
                     }
-                    className="min-h-[38px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-2.5 text-xs text-[#18181B]"
+                    className="h-[38px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-2.5 text-xs text-[#18181B] leading-[36px] whitespace-nowrap cursor-pointer"
                   >
                     <option value="TODO">To Do</option>
                     <option value="IN_PROGRESS">In Progress</option>
@@ -490,7 +490,7 @@ export default function TasksPage() {
                     id="task-member"
                     value={form.assignedMemberId}
                     onChange={(e) => setForm((f) => ({ ...f, assignedMemberId: e.target.value }))}
-                    className="w-full min-h-[44px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3 text-sm text-[#18181B]"
+                    className="w-full h-[44px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3 text-sm text-[#18181B] leading-[42px] whitespace-nowrap overflow-hidden text-ellipsis"
                   >
                     <option value="">Unassigned</option>
                     {state.members.map((m) => (
@@ -509,7 +509,7 @@ export default function TasksPage() {
                     id="task-event"
                     value={form.eventId}
                     onChange={(e) => setForm((f) => ({ ...f, eventId: e.target.value }))}
-                    className="w-full min-h-[44px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3 text-sm text-[#18181B]"
+                    className="w-full h-[44px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3 text-sm text-[#18181B] leading-[42px] whitespace-nowrap overflow-hidden text-ellipsis"
                   >
                     <option value="">General Wedding</option>
                     {state.events.map((ev) => (
@@ -542,7 +542,7 @@ export default function TasksPage() {
                     id="task-priority"
                     value={form.priority}
                     onChange={(e) => setForm((f) => ({ ...f, priority: e.target.value as TaskPriority }))}
-                    className="w-full min-h-[44px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3 text-sm text-[#18181B]"
+                    className="w-full h-[44px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3 text-sm text-[#18181B] leading-[42px] whitespace-nowrap"
                   >
                     <option value="HIGH">High</option>
                     <option value="MEDIUM">Medium</option>
@@ -557,7 +557,7 @@ export default function TasksPage() {
                     id="task-status"
                     value={form.status}
                     onChange={(e) => setForm((f) => ({ ...f, status: e.target.value as TaskStatus }))}
-                    className="w-full min-h-[44px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3 text-sm text-[#18181B]"
+                    className="w-full h-[44px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3 text-sm text-[#18181B] leading-[42px] whitespace-nowrap"
                   >
                     <option value="TODO">To Do</option>
                     <option value="IN_PROGRESS">In Progress</option>

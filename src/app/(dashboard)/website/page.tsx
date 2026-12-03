@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { Check, Copy, ExternalLink, Globe, Sparkles } from "lucide-react";
 import { useWorkspace } from "@/lib/workspace/store";
@@ -16,8 +16,12 @@ export default function WebsiteBuilderPage() {
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
-  const origin =
-    typeof window !== "undefined" ? window.location.origin : "https://makemymarriage.in";
+  const [origin, setOrigin] = useState("https://makemymarriage.in");
+
+  useEffect(() => {
+    setOrigin(window.location.origin);
+  }, []);
+
   const publicPath = `/w/${website.slug}`;
   const fullPublicUrl = `${origin}${publicPath}`;
 

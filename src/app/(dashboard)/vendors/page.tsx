@@ -288,7 +288,7 @@ export default function VendorsPage() {
             />
           </div>
 
-          <div>
+          <div className="flex">
             <label htmlFor="vendor-cat-filter" className="sr-only">
               Filter by vendor category
             </label>
@@ -296,7 +296,7 @@ export default function VendorsPage() {
               id="vendor-cat-filter"
               value={categoryFilter}
               onChange={(e) => setCategoryFilter(e.target.value as VendorCategory | "ALL")}
-              className="w-full min-h-[42px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3 text-sm text-[#18181B]"
+              className="w-full h-[42px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3 text-sm text-[#18181B] leading-[40px] whitespace-nowrap overflow-hidden text-ellipsis"
             >
               <option value="ALL">All Categories</option>
               {VENDOR_CATEGORIES.map((cat) => (
@@ -575,7 +575,7 @@ export default function VendorsPage() {
                     id="v-cat"
                     value={form.category}
                     onChange={(e) => setForm((f) => ({ ...f, category: e.target.value as VendorCategory }))}
-                    className="w-full min-h-[44px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3 text-sm text-[#18181B]"
+                    className="w-full h-[44px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3 text-sm text-[#18181B] leading-[42px] whitespace-nowrap overflow-hidden text-ellipsis"
                   >
                     {VENDOR_CATEGORIES.map((c) => (
                       <option key={c} value={c}>

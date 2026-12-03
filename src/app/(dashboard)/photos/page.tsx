@@ -36,8 +36,12 @@ export default function PhotosPage() {
   const [qrPngUrl, setQrPngUrl] = useState<string>("");
   const [copiedLink, setCopiedLink] = useState(false);
 
-  const origin =
-    typeof window !== "undefined" ? window.location.origin : "https://makemymarriage.in";
+  const [origin, setOrigin] = useState("https://makemymarriage.in");
+
+  useEffect(() => {
+    setOrigin(window.location.origin);
+  }, []);
+
   const galleryPath = `/g/${wedding.gallery.shareToken}`;
   const fullGalleryUrl = `${origin}${galleryPath}`;
 
@@ -231,7 +235,7 @@ export default function PhotosPage() {
                   id="photo-album"
                   value={uploadAlbumId}
                   onChange={(e) => setUploadAlbumId(e.target.value)}
-                  className="w-full min-h-[44px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3 text-sm text-[#18181B]"
+                  className="w-full h-[44px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3 text-sm text-[#18181B] leading-[42px] whitespace-nowrap overflow-hidden text-ellipsis"
                 >
                   <option value="">Other / Wedding Memories</option>
                   {events.map((ev) => (

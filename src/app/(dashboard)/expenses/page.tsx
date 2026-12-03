@@ -242,7 +242,7 @@ export default function ExpensesPage() {
             id="exp-filter-cat"
             value={categoryFilter}
             onChange={(e) => setCategoryFilter(e.target.value as ExpenseCategory | "ALL")}
-            className="w-full min-h-[40px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3 text-xs text-[#18181B]"
+            className="w-full h-[40px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3 text-xs text-[#18181B] leading-[38px] whitespace-nowrap overflow-hidden text-ellipsis"
           >
             <option value="ALL">All Categories</option>
             {EXPENSE_CATEGORIES.map((cat) => (
@@ -261,7 +261,7 @@ export default function ExpensesPage() {
             id="exp-filter-event"
             value={eventFilter}
             onChange={(e) => setEventFilter(e.target.value)}
-            className="w-full min-h-[40px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3 text-xs text-[#18181B]"
+            className="w-full h-[40px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3 text-xs text-[#18181B] leading-[38px] whitespace-nowrap overflow-hidden text-ellipsis"
           >
             <option value="ALL">All Events</option>
             <option value="NONE">General Wedding</option>
@@ -281,7 +281,7 @@ export default function ExpensesPage() {
             id="exp-filter-vendor"
             value={vendorFilter}
             onChange={(e) => setVendorFilter(e.target.value)}
-            className="w-full min-h-[40px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3 text-xs text-[#18181B]"
+            className="w-full h-[40px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3 text-xs text-[#18181B] leading-[38px] whitespace-nowrap overflow-hidden text-ellipsis"
           >
             <option value="ALL">All Vendors</option>
             <option value="NONE">No Vendor Linked</option>
@@ -440,7 +440,7 @@ export default function ExpensesPage() {
                     id="exp-cat"
                     value={form.category}
                     onChange={(e) => setForm((f) => ({ ...f, category: e.target.value as ExpenseCategory }))}
-                    className="w-full min-h-[44px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3 text-xs text-[#18181B]"
+                    className="w-full h-[44px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3 text-xs text-[#18181B] leading-[42px] whitespace-nowrap overflow-hidden text-ellipsis"
                   >
                     {EXPENSE_CATEGORIES.map((c) => (
                       <option key={c} value={c}>
@@ -458,7 +458,7 @@ export default function ExpensesPage() {
                     id="exp-event"
                     value={form.eventId}
                     onChange={(e) => setForm((f) => ({ ...f, eventId: e.target.value }))}
-                    className="w-full min-h-[44px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3 text-xs text-[#18181B]"
+                    className="w-full h-[44px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3 text-xs text-[#18181B] leading-[42px] whitespace-nowrap overflow-hidden text-ellipsis"
                   >
                     <option value="">General Wedding</option>
                     {state.events.map((ev) => (
@@ -477,7 +477,7 @@ export default function ExpensesPage() {
                     id="exp-vendor"
                     value={form.vendorId}
                     onChange={(e) => setForm((f) => ({ ...f, vendorId: e.target.value }))}
-                    className="w-full min-h-[44px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3 text-xs text-[#18181B]"
+                    className="w-full h-[44px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3 text-xs text-[#18181B] leading-[42px] whitespace-nowrap overflow-hidden text-ellipsis"
                   >
                     <option value="">None</option>
                     {state.vendors.map((v) => (

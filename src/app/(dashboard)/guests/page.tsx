@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   BellRing,
@@ -86,8 +86,11 @@ export default function GuestsPage() {
     [state.events]
   );
 
-  const origin =
-    typeof window !== "undefined" ? window.location.origin : "https://makemymarriage.in";
+  const [origin, setOrigin] = useState("https://makemymarriage.in");
+
+  useEffect(() => {
+    setOrigin(window.location.origin);
+  }, []);
 
   const stats = useMemo(() => {
     const total = state.guests.length;
@@ -382,7 +385,7 @@ export default function GuestsPage() {
       </section>
 
       {/* Filters */}
-      <section className="rounded-2xl border border-[#E7E2DA] bg-white p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      <section className="rounded-2xl border border-[#E7E2DA] bg-white p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-center">
         <div className="relative">
           <label htmlFor="guest-search" className="sr-only">
             Search guests
@@ -394,11 +397,11 @@ export default function GuestsPage() {
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search by name, email, or phone..."
-            className="w-full min-h-[42px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] pl-10 pr-3 text-sm text-[#18181B] placeholder:text-[#78716C]"
+            className="block w-full h-[42px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] pl-10 pr-3 text-sm text-[#18181B] placeholder:text-[#78716C]"
           />
         </div>
 
-        <div>
+        <div className="flex">
           <label htmlFor="guest-rsvp-filter" className="sr-only">
             Filter by RSVP status
           </label>
@@ -406,7 +409,7 @@ export default function GuestsPage() {
             id="guest-rsvp-filter"
             value={rsvpFilter}
             onChange={(e) => setRsvpFilter(e.target.value as RsvpStatus | "ALL")}
-            className="w-full min-h-[42px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3 text-sm text-[#18181B]"
+            className="w-full h-[42px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3 text-sm text-[#18181B] leading-[40px] whitespace-nowrap overflow-hidden text-ellipsis"
           >
             <option value="ALL">All RSVP Statuses</option>
             <option value="ATTENDING">Attending</option>
@@ -415,7 +418,7 @@ export default function GuestsPage() {
           </select>
         </div>
 
-        <div>
+        <div className="flex">
           <label htmlFor="guest-event-filter" className="sr-only">
             Filter by invited event
           </label>
@@ -423,7 +426,7 @@ export default function GuestsPage() {
             id="guest-event-filter"
             value={eventFilter}
             onChange={(e) => setEventFilter(e.target.value)}
-            className="w-full min-h-[42px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3 text-sm text-[#18181B]"
+            className="w-full h-[42px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3 text-sm text-[#18181B] leading-[40px] whitespace-nowrap overflow-hidden text-ellipsis"
           >
             <option value="ALL">All Events</option>
             {state.events.map((ev) => (
@@ -434,7 +437,7 @@ export default function GuestsPage() {
           </select>
         </div>
 
-        <div>
+        <div className="flex">
           <label htmlFor="guest-sent-filter" className="sr-only">
             Filter by invitation sent status
           </label>
@@ -442,7 +445,7 @@ export default function GuestsPage() {
             id="guest-sent-filter"
             value={sentFilter}
             onChange={(e) => setSentFilter(e.target.value as "ALL" | "SENT" | "NOT_SENT")}
-            className="w-full min-h-[42px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3 text-sm text-[#18181B]"
+            className="w-full h-[42px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3 text-sm text-[#18181B] leading-[40px] whitespace-nowrap overflow-hidden text-ellipsis"
           >
             <option value="ALL">All Invitations</option>
             <option value="SENT">Invite Sent</option>

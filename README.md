@@ -6,12 +6,12 @@
 
 Built for couples, parents, and guests to organize multi-day ceremonies, family tasks, ceremony-specific guest RSVPs, INR expenses, vendors, themed wedding websites, and private QR photo memories.
 
-[![CI](https://github.com/sumitraj-saroj/make-my-marriage/actions/workflows/ci.yml/badge.svg)](https://github.com/sumitraj-saroj/make-my-marriage/actions/workflows/ci.yml)
-![Next.js](https://img.shields.io/badge/Next.js-16-18181B?logo=nextdotjs&logoColor=white)
-![React](https://img.shields.io/badge/React-19-18181B?logo=react&logoColor=61DAFB)
-![TypeScript](https://img.shields.io/badge/TypeScript-Strict-7C2D36?logo=typescript&logoColor=white)
-![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-v4-B8863B?logo=tailwindcss&logoColor=white)
-[![License: MIT](https://img.shields.io/badge/License-MIT-7C2D36.svg)](LICENSE)
+[![CI](https://img.shields.io/github/actions/workflow/status/sumitraj-saroj/make-my-marriage/ci.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=CI)](https://github.com/sumitraj-saroj/make-my-marriage/actions/workflows/ci.yml)
+![Next.js 16](https://img.shields.io/badge/Next.js_16-000000?style=for-the-badge&logo=nextdotjs&logoColor=white)
+![React 19](https://img.shields.io/badge/React_19-20232A?style=for-the-badge&logo=react&logoColor=61DAFB)
+![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white)
+![Tailwind CSS v4](https://img.shields.io/badge/Tailwind_CSS_v4-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white)
+[![License: MIT](https://img.shields.io/badge/License-MIT-D97706?style=for-the-badge&logo=opensourceinitiative&logoColor=white)](LICENSE)
 
 </div>
 

@@ -29,9 +29,9 @@ export function FaqAndFooter() {
 
   return (
     <>
-      <section id="faq" className="scroll-mt-20 py-24 px-8 border-t border-[#E7E2DA]">
+      <section id="faq" className="scroll-mt-20 py-16 px-4 sm:py-24 sm:px-8 border-t border-[#E7E2DA]">
         <div className="max-w-2xl mx-auto">
-          <h2 className="font-serif text-[40px] leading-[1.12] tracking-[-0.015em] font-medium text-[#18181B] text-center">
+          <h2 className="font-serif text-3xl sm:text-[40px] leading-[1.12] tracking-[-0.015em] font-medium text-[#18181B] text-center">
             Common questions
           </h2>
 
@@ -68,18 +68,18 @@ export function FaqAndFooter() {
         </div>
       </section>
 
-      <section id="get-started" className="bg-[#4A1920] text-[#FAF8F5] py-20 px-8">
+      <section id="get-started" className="bg-[#4A1920] text-[#FAF8F5] py-16 px-4 sm:py-20 sm:px-8">
         <div className="max-w-3xl mx-auto text-center">
-          <h2 className="font-serif text-[48px] leading-[1.08] tracking-[-0.015em] font-medium">
+          <h2 className="font-serif text-3xl sm:text-4xl md:text-[48px] leading-[1.08] tracking-[-0.015em] font-medium">
             Begin your celebration with calm.
           </h2>
-          <p className="mt-4 text-base text-[#FAF8F5]/80 max-w-lg mx-auto">
+          <p className="mt-4 text-sm sm:text-base text-[#FAF8F5]/80 max-w-lg mx-auto">
             Set up your shared wedding workspace for couple, parents, and guests in under two minutes.
           </p>
           <div className="mt-8 flex flex-col items-center gap-3">
             <Link
               href="/dashboard"
-              className="whitespace-nowrap inline-flex items-center justify-center gap-2.5 rounded-full border border-[#E7E2DA] bg-gradient-to-b from-white via-[#FAF8F5] to-[#EFEAE0] hover:from-white hover:to-[#F3EFE8] active:scale-[0.98] px-7 py-3.5 text-[15px] font-semibold text-[#4A1920] shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_3px_10px_rgba(0,0,0,0.22)] transition-all cursor-pointer"
+              className="min-h-[44px] w-full sm:w-auto whitespace-nowrap inline-flex items-center justify-center gap-2.5 rounded-full border border-[#E7E2DA] bg-gradient-to-b from-white via-[#FAF8F5] to-[#EFEAE0] hover:from-white hover:to-[#F3EFE8] active:scale-[0.98] px-7 py-3.5 text-[15px] font-semibold text-[#4A1920] shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_3px_10px_rgba(0,0,0,0.22)] transition-all cursor-pointer"
             >
               <CalendarPlus className="w-4 h-4 shrink-0 text-[#7C2D36]" strokeWidth={1.75} />
               Create Your Wedding
@@ -88,13 +88,13 @@ export function FaqAndFooter() {
         </div>
       </section>
 
-      <footer className="border-t border-[#E7E2DA] bg-[#FAF8F5] py-8 px-8">
-        <div className="max-w-6xl mx-auto flex items-center justify-between text-xs text-[#57534E]">
+      <footer className="border-t border-[#E7E2DA] bg-[#FAF8F5] py-8 px-4 sm:px-8">
+        <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#57534E]">
           <div className="flex items-center gap-3">
             <BrandLogo size="sm" />
             <span>© 2026</span>
           </div>
-          <div className="flex items-center gap-7">
+          <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2">
             <a href="#features" className="hover:text-[#18181B] transition-colors">
               Features
             </a>

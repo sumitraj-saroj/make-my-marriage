@@ -43,28 +43,28 @@ export function GuestExperienceDiptych() {
   const maxGuests = FEATURED_GUEST.maxGuests;
 
   return (
-    <section id="guest-experience" className="scroll-mt-20 py-24 px-8 border-t border-[#E7E2DA]">
+    <section id="guest-experience" className="scroll-mt-20 py-16 px-4 sm:py-24 sm:px-8 border-t border-[#E7E2DA]">
       <div className="max-w-6xl mx-auto">
         <div className="max-w-2xl">
           <div className="text-[11px] font-medium uppercase tracking-[0.16em] text-[#7C2D36]">
             Zero guest logins
           </div>
-          <h2 className="mt-3 font-serif text-[44px] leading-[1.1] tracking-[-0.015em] font-medium text-[#18181B]">
+          <h2 className="mt-3 font-serif text-3xl sm:text-4xl md:text-[44px] leading-[1.1] tracking-[-0.015em] font-medium text-[#18181B]">
             Effortless for every guest on their phone.
           </h2>
-          <p className="mt-3 text-base leading-[1.6] text-[#57534E]">
+          <p className="mt-3 text-sm sm:text-base leading-[1.6] text-[#57534E]">
             Guests never create accounts or install apps. One private link handles their RSVP, and one scannable QR code opens the gallery.
           </p>
         </div>
 
-        <div className="mt-12 grid grid-cols-12 gap-8">
-          <div className="col-span-6 rounded-2xl border border-[#E7E2DA] bg-[#F3EFE8] p-8 flex flex-col justify-between">
+        <div className="mt-10 sm:mt-12 grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8">
+          <div className="lg:col-span-6 rounded-2xl border border-[#E7E2DA] bg-[#F3EFE8] p-5 sm:p-8 flex flex-col justify-between">
             <div>
-              <div className="flex items-center justify-between">
-                <h3 className="font-serif text-[28px] font-medium text-[#18181B]">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-serif text-2xl sm:text-[28px] font-medium text-[#18181B]">
                   Private Invite &amp; RSVP
                 </h3>
-                <span className="text-xs font-medium text-[#57534E] bg-white border border-[#E7E2DA] px-3 py-1 rounded-full">
+                <span className="text-xs font-medium text-[#57534E] bg-white border border-[#E7E2DA] px-3 py-1 rounded-full shrink-0">
                   /invite/X7K29P
                 </span>
               </div>
@@ -73,8 +73,8 @@ export function GuestExperienceDiptych() {
               </p>
             </div>
 
-            <div className="mt-7 rounded-2xl border border-[#E7E2DA] bg-white p-6">
-              <div className="flex items-baseline justify-between border-b border-[#E7E2DA] pb-4">
+            <div className="mt-6 sm:mt-7 rounded-2xl border border-[#E7E2DA] bg-white p-4 sm:p-6">
+              <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[#E7E2DA] pb-4">
                 <div>
                   <div className="text-[11px] uppercase tracking-[0.12em] text-[#B8863B] font-semibold">
                     Personal Invitation
@@ -83,7 +83,7 @@ export function GuestExperienceDiptych() {
                     {DEMO_COUPLE_NAMES}
                   </div>
                 </div>
-                <div className="text-right text-xs text-[#57534E]">
+                <div className="text-left sm:text-right text-xs text-[#57534E]">
                   For <span className="font-semibold text-[#18181B]">{FEATURED_GUEST.name}</span>
                 </div>
               </div>
@@ -92,7 +92,7 @@ export function GuestExperienceDiptych() {
                 {INVITED_EVENTS.map((ev) => (
                   <div
                     key={ev.name}
-                    className="flex items-center justify-between rounded-lg bg-[#FAF8F5] border border-[#E7E2DA] px-3.5 py-2.5 text-xs"
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[#FAF8F5] border border-[#E7E2DA] px-3.5 py-2.5 text-xs"
                   >
                     <span className="font-semibold text-[#18181B]">{ev.name}</span>
                     <span className="text-[#57534E] tabular-nums">
@@ -102,7 +102,7 @@ export function GuestExperienceDiptych() {
                 ))}
               </div>
 
-              <div className="mt-5 pt-4 border-t border-[#E7E2DA] flex items-center justify-between gap-4">
+              <div className="mt-5 pt-4 border-t border-[#E7E2DA] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="inline-flex rounded-lg bg-[#F3EFE8] p-1 border border-[#E7E2DA]">
                   <button
                     type="button"
@@ -170,13 +170,13 @@ export function GuestExperienceDiptych() {
             </p>
           </div>
 
-          <div className="col-span-6 rounded-2xl border border-[#E7E2DA] bg-[#F3EFE8] p-8 flex flex-col justify-between">
+          <div className="lg:col-span-6 rounded-2xl border border-[#E7E2DA] bg-[#F3EFE8] p-5 sm:p-8 flex flex-col justify-between">
             <div>
-              <div className="flex items-center justify-between">
-                <h3 className="font-serif text-[28px] font-medium text-[#18181B]">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-serif text-2xl sm:text-[28px] font-medium text-[#18181B]">
                   QR Gallery &amp; Uploads
                 </h3>
-                <span className="text-xs font-medium text-[#57534E] bg-white border border-[#E7E2DA] px-3 py-1 rounded-full">
+                <span className="text-xs font-medium text-[#57534E] bg-white border border-[#E7E2DA] px-3 py-1 rounded-full shrink-0">
                   /g/stable-qr-link
                 </span>
               </div>
@@ -185,13 +185,13 @@ export function GuestExperienceDiptych() {
               </p>
             </div>
 
-            <div className="mt-7 rounded-2xl border border-[#E7E2DA] bg-white p-6 space-y-5">
-              <div className="rounded-xl border border-[#B8863B]/45 bg-[#FAF8F5] p-4 flex items-center justify-between gap-4">
-                <div className="flex items-center gap-4">
-                  <div className="h-14 w-14 rounded-lg bg-white border border-[#E7E2DA] flex items-center justify-center shrink-0">
-                    <QrCode className="w-9 h-9 text-[#18181B]" strokeWidth={1.25} />
+            <div className="mt-6 sm:mt-7 rounded-2xl border border-[#E7E2DA] bg-white p-4 sm:p-6 space-y-5">
+              <div className="rounded-xl border border-[#B8863B]/45 bg-[#FAF8F5] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="flex items-center gap-3.5 sm:gap-4 min-w-0">
+                  <div className="h-12 w-12 sm:h-14 sm:w-14 rounded-lg bg-white border border-[#E7E2DA] flex items-center justify-center shrink-0">
+                    <QrCode className="w-8 h-8 sm:w-9 sm:h-9 text-[#18181B]" strokeWidth={1.25} />
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <div className="font-serif text-lg font-medium text-[#18181B]">
                       Share the Memories
                     </div>
@@ -200,13 +200,13 @@ export function GuestExperienceDiptych() {
                     </div>
                   </div>
                 </div>
-                <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#7C2D36] text-[#FAF8F5] px-3.5 py-2 text-xs font-medium whitespace-nowrap">
+                <span className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#7C2D36] text-[#FAF8F5] px-3.5 py-2 text-xs font-medium whitespace-nowrap shrink-0 self-start sm:self-auto">
                   <Upload className="w-3.5 h-3.5" strokeWidth={1.5} />
                   Upload Photos
                 </span>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 {GALLERY_ALBUMS.map((album) => {
                   const active = selectedAlbum === album.label;
                   return (
@@ -226,7 +226,7 @@ export function GuestExperienceDiptych() {
                 })}
               </div>
 
-              <div className="grid grid-cols-4 gap-2.5">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                 {GALLERY_PLATES.map((plate) => {
                   const dimmed = selectedAlbum !== "All" && plate.album !== selectedAlbum;
                   return (

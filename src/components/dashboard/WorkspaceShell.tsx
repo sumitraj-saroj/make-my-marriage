@@ -212,7 +212,7 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Open navigation menu"
-              className="md:hidden p-2 rounded-lg border border-[#E7E2DA] bg-white text-[#18181B]"
+              className="md:hidden h-10 w-10 inline-flex items-center justify-center rounded-lg border border-[#E7E2DA] bg-white text-[#18181B] shrink-0 cursor-pointer"
             >
               <Menu className="w-4 h-4" />
             </button>

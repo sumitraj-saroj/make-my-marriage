@@ -100,16 +100,16 @@ export function FeatureStage() {
   );
 
   return (
-    <section id="features" className="scroll-mt-20 py-24 px-8 border-t border-[#E7E2DA]">
+    <section id="features" className="scroll-mt-20 py-16 px-4 sm:py-24 sm:px-8 border-t border-[#E7E2DA]">
       <div className="max-w-6xl mx-auto">
         <div className="max-w-2xl">
-          <h2 className="font-serif text-[44px] leading-[1.1] tracking-[-0.015em] font-medium text-[#18181B]">
+          <h2 className="font-serif text-3xl sm:text-4xl md:text-[44px] leading-[1.1] tracking-[-0.015em] font-medium text-[#18181B]">
             Everything your family needs, cleanly connected.
           </h2>
         </div>
 
-        <div className="mt-12 grid grid-cols-12 gap-10 items-start">
-          <div className="col-span-5 space-y-2" role="tablist" aria-label="Product capabilities">
+        <div className="mt-8 sm:mt-12 grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 items-start">
+          <div className="lg:col-span-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-2" role="tablist" aria-label="Product capabilities">
             {PILLARS.map((pillar) => {
               const isSelected = activePillar === pillar.id;
               return (
@@ -119,34 +119,34 @@ export function FeatureStage() {
                   role="tab"
                   aria-selected={isSelected}
                   onClick={() => setActivePillar(pillar.id)}
-                  className={`w-full text-left rounded-xl px-5 py-4 border transition-all cursor-pointer ${
+                  className={`w-full text-left rounded-xl px-4 py-3.5 sm:px-5 sm:py-4 border transition-all cursor-pointer ${
                     isSelected
                       ? "bg-white border-[#7C2D36]/45 shadow-[0_8px_24px_-12px_rgba(124,45,54,0.16)]"
                       : "bg-transparent border-transparent hover:bg-[#F3EFE8]/70 hover:border-[#E7E2DA]"
                   }`}
                 >
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2">
                     <span
-                      className={`font-serif text-[22px] font-medium ${
+                      className={`font-serif text-xl sm:text-[22px] font-medium ${
                         isSelected ? "text-[#7C2D36]" : "text-[#18181B]"
                       }`}
                     >
                       {pillar.title}
                     </span>
                     <span
-                      className={`h-2 w-2 rounded-full transition-colors ${
+                      className={`h-2 w-2 rounded-full transition-colors shrink-0 ${
                         isSelected ? "bg-[#B8863B]" : "bg-[#E7E2DA]"
                       }`}
                       aria-hidden="true"
                     />
                   </div>
-                  <p className="mt-1.5 text-sm leading-[1.5] text-[#57534E]">{pillar.summary}</p>
+                  <p className="mt-1.5 text-xs sm:text-sm leading-[1.5] text-[#57534E]">{pillar.summary}</p>
                 </button>
               );
             })}
           </div>
 
-          <div className="col-span-7 rounded-2xl border border-[#E7E2DA] bg-white p-7 min-h-[390px] flex flex-col justify-between">
+          <div className="lg:col-span-7 rounded-2xl border border-[#E7E2DA] bg-white p-5 sm:p-7 min-h-[340px] sm:min-h-[390px] flex flex-col justify-between">
             <AnimatePresence mode="wait">
               <motion.div
                 key={activePillar}
@@ -157,17 +157,17 @@ export function FeatureStage() {
                 className="flex-1 flex flex-col justify-between"
               >
                 {activePillar === "rituals" && (
-                  <div className="space-y-6">
-                    <div className="flex items-center justify-between border-b border-[#E7E2DA] pb-4">
+                  <div className="space-y-5 sm:space-y-6">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E7E2DA] pb-4">
                       <div>
                         <div className="text-xs font-semibold uppercase tracking-[0.1em] text-[#57534E]">
                           Ceremony &amp; Task Planner
                         </div>
-                        <div className="mt-1 font-serif text-2xl font-medium text-[#18181B]">
+                        <div className="mt-1 font-serif text-xl sm:text-2xl font-medium text-[#18181B]">
                           Multi-event schedule with Admin &amp; Manager roles
                         </div>
                       </div>
-                      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#7C2D36] bg-[#FAF8F5] border border-[#E7E2DA] px-3 py-1.5 rounded-lg whitespace-nowrap shrink-0">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#7C2D36] bg-[#FAF8F5] border border-[#E7E2DA] px-3 py-1.5 rounded-lg whitespace-nowrap shrink-0 self-start sm:self-auto">
                         <UserPlus className="w-3.5 h-3.5" strokeWidth={1.5} />
                         {DEMO_FAMILY_MEMBER_COUNT} Family Members
                       </span>
@@ -194,9 +194,9 @@ export function FeatureStage() {
                     </div>
 
                     <div className="rounded-xl border border-[#E7E2DA] bg-[#FAF8F5]/75 p-4 space-y-3">
-                      <div className="flex items-center justify-between">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
                         <div className="flex items-center gap-2.5">
-                          <CalendarDays className="w-4 h-4 text-[#B8863B]" strokeWidth={1.5} />
+                          <CalendarDays className="w-4 h-4 text-[#B8863B] shrink-0" strokeWidth={1.5} />
                           <span className="text-sm font-semibold text-[#18181B]">
                             {sangeetEvent ? `${sangeetEvent.name} Night, ${sangeetEvent.fullDate}` : ""}
                           </span>
@@ -205,12 +205,12 @@ export function FeatureStage() {
                           {sangeetEvent?.venue ?? ""}
                         </span>
                       </div>
-                      <div className="border-t border-[#E7E2DA] pt-3 flex items-center justify-between text-xs">
+                      <div className="border-t border-[#E7E2DA] pt-3 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 text-xs">
                         <div>
                           <span className="font-medium text-[#18181B]">Book choreographer rehearsal</span>
-                          <span className="text-[#57534E] ml-2">Assigned to Rahul (Manager)</span>
+                          <span className="text-[#57534E] block sm:inline sm:ml-2">Assigned to Rahul (Manager)</span>
                         </div>
-                        <span className="px-2.5 py-0.5 rounded-full bg-white border border-[#B8863B]/45 text-[#8F6524] font-medium">
+                        <span className="px-2.5 py-0.5 rounded-full bg-white border border-[#B8863B]/45 text-[#8F6524] font-medium whitespace-nowrap shrink-0">
                           In Progress
                         </span>
                       </div>
@@ -219,24 +219,24 @@ export function FeatureStage() {
                 )}
 
                 {activePillar === "guests" && (
-                  <div className="space-y-6">
-                    <div className="flex items-center justify-between border-b border-[#E7E2DA] pb-4">
+                  <div className="space-y-5 sm:space-y-6">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E7E2DA] pb-4">
                       <div>
                         <div className="text-xs font-semibold uppercase tracking-[0.1em] text-[#57534E]">
                           Household Invitations
                         </div>
-                        <div className="mt-1 font-serif text-2xl font-medium text-[#18181B]">
+                        <div className="mt-1 font-serif text-xl sm:text-2xl font-medium text-[#18181B]">
                           Control who sees which ceremony
                         </div>
                       </div>
-                      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#57534E] bg-[#FAF8F5] border border-[#E7E2DA] px-3 py-1.5 rounded-lg tabular-nums whitespace-nowrap shrink-0">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#57534E] bg-[#FAF8F5] border border-[#E7E2DA] px-3 py-1.5 rounded-lg tabular-nums whitespace-nowrap shrink-0 self-start sm:self-auto">
                         <FileSpreadsheet className="w-3.5 h-3.5 text-[#B8863B]" strokeWidth={1.5} />
                         140 rows imported via CSV
                       </span>
                     </div>
 
-                    <div className="rounded-xl border border-[#E7E2DA] bg-[#FAF8F5]/70 p-5 space-y-4">
-                      <div className="flex items-center justify-between">
+                    <div className="rounded-xl border border-[#E7E2DA] bg-[#FAF8F5]/70 p-4 sm:p-5 space-y-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
                           <div className="text-sm font-semibold text-[#18181B]">
                             {featuredGuest.name} Family
@@ -245,12 +245,12 @@ export function FeatureStage() {
                             Maximum party size: {featuredGuest.maxGuests} guests
                           </div>
                         </div>
-                        <span className="text-xs font-medium px-3 py-1 rounded-full bg-[#7C2D36]/10 text-[#7C2D36] border border-[#7C2D36]/25 tabular-nums">
+                        <span className="text-xs font-medium px-3 py-1 rounded-full bg-[#7C2D36]/10 text-[#7C2D36] border border-[#7C2D36]/25 tabular-nums whitespace-nowrap">
                           Attending with {featuredGuest.attendingCount}
                         </span>
                       </div>
 
-                      <div className="grid grid-cols-5 gap-2 pt-1">
+                      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-1">
                         {guestCeremonyToggleList.map((ev) => (
                           <div
                             key={ev.name}
@@ -265,16 +265,16 @@ export function FeatureStage() {
                         ))}
                       </div>
 
-                      <div className="border-t border-[#E7E2DA] pt-3.5 flex items-center justify-between">
+                      <div className="border-t border-[#E7E2DA] pt-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                         <div className="text-xs text-[#57534E] tabular-nums">
                           Opened invite link 14 Nov · 1 reminder available
                         </div>
-                        <div className="flex items-center gap-2">
-                          <span className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-lg border border-[#E7E2DA] bg-white text-[#18181B]">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-lg border border-[#E7E2DA] bg-white text-[#18181B] whitespace-nowrap">
                             <Mail className="w-3.5 h-3.5 text-[#57534E]" strokeWidth={1.5} />
                             Email Batch
                           </span>
-                          <span className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-lg border border-[#7C2D36]/30 bg-[#7C2D36] text-[#FAF8F5]">
+                          <span className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-lg border border-[#7C2D36]/30 bg-[#7C2D36] text-[#FAF8F5] whitespace-nowrap">
                             <MessageCircle className="w-3.5 h-3.5" strokeWidth={1.5} />
                             Share on WhatsApp
                           </span>
@@ -286,22 +286,22 @@ export function FeatureStage() {
 
                 {activePillar === "vendors" && (
                   <div className="space-y-5">
-                    <div className="flex items-center justify-between border-b border-[#E7E2DA] pb-4">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E7E2DA] pb-4">
                       <div>
                         <div className="text-xs font-semibold uppercase tracking-[0.1em] text-[#57534E]">
                           Vendor Discovery &amp; INR Ledger
                         </div>
-                        <div className="mt-1 font-serif text-2xl font-medium text-[#18181B]">
+                        <div className="mt-1 font-serif text-xl sm:text-2xl font-medium text-[#18181B]">
                           Discover near {DEMO_WEDDING_LOCATION}
                         </div>
                       </div>
-                      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#18181B] bg-[#FAF8F5] border border-[#E7E2DA] px-3 py-1.5 rounded-lg tabular-nums whitespace-nowrap shrink-0">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#18181B] bg-[#FAF8F5] border border-[#E7E2DA] px-3 py-1.5 rounded-lg tabular-nums whitespace-nowrap shrink-0 self-start sm:self-auto">
                         Total Spent: {formatInrFromPaise(DEMO_TOTAL_EXPENSES_PAISE)}
                       </span>
                     </div>
 
                     <div className="flex items-center gap-2 rounded-lg border border-[#E7E2DA] bg-[#FAF8F5] px-3.5 py-2.5 text-xs text-[#57534E]">
-                      <Search className="w-3.5 h-3.5 text-[#7C2D36]" strokeWidth={1.5} />
+                      <Search className="w-3.5 h-3.5 text-[#7C2D36] shrink-0" strokeWidth={1.5} />
                       <span>Decorators &amp; Photographers near {DEMO_WEDDING_LOCATION}</span>
                     </div>
 
@@ -309,17 +309,17 @@ export function FeatureStage() {
                       {DISCOVERED_VENDORS.map((vendor) => (
                         <div
                           key={vendor.name}
-                          className="rounded-xl border border-[#E7E2DA] bg-[#FAF8F5]/60 px-4 py-3.5 flex items-center justify-between"
+                          className="rounded-xl border border-[#E7E2DA] bg-[#FAF8F5]/60 px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                         >
-                          <div>
-                            <div className="flex items-center gap-2.5">
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2.5">
                               <span className="text-sm font-semibold text-[#18181B]">{vendor.name}</span>
                               <span className="inline-flex items-center gap-1 text-xs font-medium text-[#8F6524] tabular-nums">
                                 <Star className="w-3 h-3 fill-[#B8863B] text-[#B8863B]" />
                                 {vendor.rating}
                               </span>
                             </div>
-                            <div className="mt-1 flex items-center gap-3 text-xs text-[#57534E]">
+                            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#57534E]">
                               <span>{vendor.category}</span>
                               <span className="inline-flex items-center gap-1">
                                 <MapPin className="w-3 h-3" strokeWidth={1.5} />
@@ -329,12 +329,12 @@ export function FeatureStage() {
                             </div>
                           </div>
                           {vendor.saved ? (
-                            <span className="inline-flex items-center gap-1 text-xs font-medium text-[#7C2D36] px-3 py-1.5 rounded-lg border border-[#7C2D36]/25 bg-[#7C2D36]/8">
+                            <span className="inline-flex items-center gap-1 text-xs font-medium text-[#7C2D36] px-3 py-1.5 rounded-lg border border-[#7C2D36]/25 bg-[#7C2D36]/8 whitespace-nowrap shrink-0 self-start sm:self-auto">
                               <Check className="w-3.5 h-3.5" strokeWidth={1.75} />
                               In My Vendors
                             </span>
                           ) : (
-                            <span className="text-xs font-medium text-[#18181B] px-3 py-1.5 rounded-lg border border-[#E7E2DA] bg-white">
+                            <span className="text-xs font-medium text-[#18181B] px-3 py-1.5 rounded-lg border border-[#E7E2DA] bg-white whitespace-nowrap shrink-0 self-start sm:self-auto">
                               Add to My Vendors
                             </span>
                           )}
@@ -346,22 +346,22 @@ export function FeatureStage() {
 
                 {activePillar === "experience" && (
                   <div className="space-y-5">
-                    <div className="flex items-center justify-between border-b border-[#E7E2DA] pb-4">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E7E2DA] pb-4">
                       <div>
                         <div className="text-xs font-semibold uppercase tracking-[0.1em] text-[#57534E]">
                           Livestream &amp; Private Gallery
                         </div>
-                        <div className="mt-1 font-serif text-2xl font-medium text-[#18181B]">
+                        <div className="mt-1 font-serif text-xl sm:text-2xl font-medium text-[#18181B]">
                           Include distant relatives without making photos public
                         </div>
                       </div>
-                      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#7C2D36] bg-[#FAF8F5] border border-[#E7E2DA] px-3 py-1.5 rounded-lg whitespace-nowrap shrink-0">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#7C2D36] bg-[#FAF8F5] border border-[#E7E2DA] px-3 py-1.5 rounded-lg whitespace-nowrap shrink-0 self-start sm:self-auto">
                         <Lock className="w-3.5 h-3.5" strokeWidth={1.5} />
                         Not indexed
                       </span>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div className="rounded-xl border border-[#E7E2DA] bg-[#FAF8F5]/75 p-4 flex flex-col justify-between">
                         <div>
                           <div className="text-xs font-medium text-[#57534E]">YouTube Livestream</div>

@@ -95,14 +95,14 @@ export function ThemeShowcase() {
   ).filter((ev): ev is DemoWeddingEvent => Boolean(ev));
 
   return (
-    <section id="themes" className="scroll-mt-20 py-24 px-8 border-t border-[#E7E2DA]">
+    <section id="themes" className="scroll-mt-20 py-16 px-4 sm:py-24 sm:px-8 border-t border-[#E7E2DA]">
       <div className="max-w-6xl mx-auto">
-        <div className="flex items-end justify-between gap-8">
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
           <div className="max-w-xl">
-            <h2 className="font-serif text-[44px] leading-[1.1] tracking-[-0.015em] font-medium text-[#18181B]">
+            <h2 className="font-serif text-3xl sm:text-4xl md:text-[44px] leading-[1.1] tracking-[-0.015em] font-medium text-[#18181B]">
               Three refined themes. Zero design stress.
             </h2>
-            <p className="mt-3 text-base leading-[1.6] text-[#57534E]">
+            <p className="mt-3 text-sm sm:text-base leading-[1.6] text-[#57534E]">
               Switch presentation anytime without re-entering your schedule, venue maps, or livestream link.
             </p>
           </div>
@@ -110,7 +110,7 @@ export function ThemeShowcase() {
           <div
             role="tablist"
             aria-label="Wedding website themes"
-            className="inline-flex items-center rounded-xl bg-[#F3EFE8] p-1.5 border border-[#E7E2DA]"
+            className="inline-flex items-center rounded-xl bg-[#F3EFE8] p-1.5 border border-[#E7E2DA] max-w-full overflow-x-auto self-start lg:self-auto"
           >
             {THEMES.map((item) => {
               const active = item.id === selectedTheme;
@@ -121,7 +121,7 @@ export function ThemeShowcase() {
                   role="tab"
                   aria-selected={active}
                   onClick={() => setSelectedTheme(item.id)}
-                  className={`px-4 py-2 rounded-lg text-xs font-medium transition-all cursor-pointer whitespace-nowrap ${
+                  className={`px-3 sm:px-4 py-2 rounded-lg text-xs font-medium transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                     active
                       ? "bg-white text-[#18181B] border border-[#E7E2DA]"
                       : "text-[#57534E] hover:text-[#18181B] border border-transparent"
@@ -134,13 +134,13 @@ export function ThemeShowcase() {
           </div>
         </div>
 
-        <div className="mt-10 rounded-2xl border border-[#E7E2DA] bg-white overflow-hidden">
-          <div className="px-6 py-3.5 border-b border-[#E7E2DA] bg-[#FAF8F5] flex items-center justify-between text-xs text-[#57534E]">
-            <div className="inline-flex items-center gap-2 font-medium text-[#18181B]">
-              <Globe className="w-3.5 h-3.5 text-[#7C2D36]" strokeWidth={1.5} />
-              makemymarriage.com/w/{DEMO_WEDDING.websiteSlug}
+        <div className="mt-8 sm:mt-10 rounded-2xl border border-[#E7E2DA] bg-white overflow-hidden">
+          <div className="px-4 sm:px-6 py-3.5 border-b border-[#E7E2DA] bg-[#FAF8F5] flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-xs text-[#57534E]">
+            <div className="inline-flex items-center gap-2 font-medium text-[#18181B] min-w-0 truncate">
+              <Globe className="w-3.5 h-3.5 text-[#7C2D36] shrink-0" strokeWidth={1.5} />
+              <span className="truncate">makemymarriage.com/w/{DEMO_WEDDING.websiteSlug}</span>
             </div>
-            <div>{theme.tagline}</div>
+            <div className="shrink-0">{theme.tagline}</div>
           </div>
 
           <AnimatePresence mode="wait">
@@ -150,31 +150,31 @@ export function ThemeShowcase() {
               animate={{ opacity: 1 }}
               exit={reduceMotion ? undefined : { opacity: 0.7 }}
               transition={{ duration: 0.2 }}
-              className="p-10 transition-colors"
+              className="p-5 sm:p-10 transition-colors"
               style={{ backgroundColor: theme.canvasBg }}
             >
               <div className="max-w-3xl mx-auto text-center">
                 <div className="flex justify-center">
-                  <JharokhaHeaderArch strokeColor={theme.archColor} className="w-28 h-11" />
+                  <JharokhaHeaderArch strokeColor={theme.archColor} className="w-24 h-10 sm:w-28 sm:h-11" />
                 </div>
 
                 <h3
-                  className="mt-3 font-serif text-[46px] leading-[1.08] font-medium tracking-tight"
+                  className="mt-3 font-serif text-3xl sm:text-4xl md:text-[46px] leading-[1.08] font-medium tracking-tight"
                   style={{ color: theme.headingColor }}
                 >
                   {DEMO_COUPLE_NAMES}
                 </h3>
-                <p className="mt-2 text-sm tabular-nums" style={{ color: theme.subtextColor }}>
+                <p className="mt-2 text-xs sm:text-sm tabular-nums" style={{ color: theme.subtextColor }}>
                   {DEMO_WEDDING_DATE} · {DEMO_WEDDING_LOCATION}
                 </p>
                 <p
-                  className="mt-4 text-sm leading-relaxed max-w-lg mx-auto"
+                  className="mt-4 text-xs sm:text-sm leading-relaxed max-w-lg mx-auto"
                   style={{ color: theme.subtextColor }}
                 >
                   With the blessings of our families, we warmly invite you to celebrate {daySpanLabel} of music, rituals, and togetherness in {DEMO_WEDDING.city}.
                 </p>
 
-                <div className="mt-8 grid grid-cols-3 gap-4 text-left">
+                <div className="mt-6 sm:mt-8 grid grid-cols-1 md:grid-cols-3 gap-4 text-left">
                   {highlightedEvents.map((ev) => (
                     <div
                       key={ev.name}
@@ -215,7 +215,7 @@ export function ThemeShowcase() {
                 </div>
 
                 <div
-                  className="mt-5 rounded-xl px-5 py-3.5 border flex items-center justify-between text-xs"
+                  className="mt-5 rounded-xl px-4 sm:px-5 py-3.5 border flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-left text-xs"
                   style={{
                     backgroundColor: theme.cardBg,
                     borderColor: theme.borderColor,
@@ -225,7 +225,7 @@ export function ThemeShowcase() {
                     Joining from afar? Watch the Wedding ceremony live on YouTube.
                   </span>
                   <span
-                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg font-medium whitespace-nowrap"
+                    className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg font-medium whitespace-nowrap shrink-0 self-start sm:self-auto"
                     style={{ backgroundColor: theme.pillBg, color: theme.pillText }}
                   >
                     <Play className="w-3 h-3 fill-current" />

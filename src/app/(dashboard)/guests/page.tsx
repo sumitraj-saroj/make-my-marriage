@@ -249,7 +249,7 @@ export default function GuestsPage() {
   return (
     <div className="space-y-6">
       <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-4">
-        <div>
+        <div className="min-w-0 max-w-xl">
           <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#7C2D36]">
             Invitations & RSVPs
           </p>
@@ -261,11 +261,11 @@ export default function GuestsPage() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           <button
             type="button"
             onClick={openCsvModal}
-            className="min-h-[44px] inline-flex items-center gap-2 rounded-full border border-[#D8CEC2] bg-white hover:bg-[#FAF8F5] px-4 text-xs font-medium text-[#18181B] cursor-pointer"
+            className="min-h-[44px] whitespace-nowrap inline-flex items-center gap-2 rounded-full border border-[#D8CEC2] bg-white hover:bg-[#FAF8F5] px-4 text-xs font-medium text-[#18181B] cursor-pointer"
           >
             <FileSpreadsheet className="w-4 h-4 text-[#7C2D36]" />
             Import CSV
@@ -283,7 +283,7 @@ export default function GuestsPage() {
                 }.`,
               });
             }}
-            className="min-h-[44px] inline-flex items-center gap-2 rounded-full border border-[#D8CEC2] bg-white hover:bg-[#FAF8F5] px-4 text-xs font-medium text-[#18181B] cursor-pointer"
+            className="min-h-[44px] whitespace-nowrap inline-flex items-center gap-2 rounded-full border border-[#D8CEC2] bg-white hover:bg-[#FAF8F5] px-4 text-xs font-medium text-[#18181B] cursor-pointer"
           >
             <Send className="w-3.5 h-3.5 text-[#7C2D36]" />
             Send Bulk Invites
@@ -301,7 +301,7 @@ export default function GuestsPage() {
                 }.`,
               });
             }}
-            className="min-h-[44px] inline-flex items-center gap-2 rounded-full border border-[#D8CEC2] bg-white hover:bg-[#FAF8F5] px-4 text-xs font-medium text-[#18181B] cursor-pointer"
+            className="min-h-[44px] whitespace-nowrap inline-flex items-center gap-2 rounded-full border border-[#D8CEC2] bg-white hover:bg-[#FAF8F5] px-4 text-xs font-medium text-[#18181B] cursor-pointer"
           >
             <BellRing className="w-3.5 h-3.5 text-[#B8863B]" />
             Send Reminders
@@ -309,7 +309,7 @@ export default function GuestsPage() {
           <button
             type="button"
             onClick={openAddGuest}
-            className="min-h-[44px] inline-flex items-center gap-2 rounded-full bg-[#7C2D36] hover:bg-[#63222A] px-5 text-sm font-medium text-[#FAF8F5] shadow-sm cursor-pointer"
+            className="min-h-[44px] whitespace-nowrap inline-flex items-center gap-2 rounded-full bg-[#7C2D36] hover:bg-[#63222A] px-5 text-sm font-medium text-[#FAF8F5] shadow-sm cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             Add Guest

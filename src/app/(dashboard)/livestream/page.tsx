@@ -45,7 +45,7 @@ export default function LivestreamPage() {
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
-        <div>
+        <div className="min-w-0 max-w-xl">
           <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#7C2D36]">
             Remote Family Viewing
           </p>
@@ -60,7 +60,7 @@ export default function LivestreamPage() {
         <Link
           href={`/w/${wedding.website.slug}`}
           target="_blank"
-          className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-full border border-[#D8CEC2] bg-white hover:bg-[#FAF8F5] px-4 text-xs font-medium text-[#7C2D36]"
+          className="min-h-[44px] shrink-0 whitespace-nowrap inline-flex items-center justify-center gap-2 rounded-full border border-[#D8CEC2] bg-white hover:bg-[#FAF8F5] px-4 text-xs font-medium text-[#7C2D36]"
         >
           View on Wedding Website
           <ExternalLink className="w-3.5 h-3.5" />

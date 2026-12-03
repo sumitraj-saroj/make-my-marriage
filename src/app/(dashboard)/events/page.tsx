@@ -214,14 +214,15 @@ export default function EventsPage() {
                 key={preset}
                 type="button"
                 onClick={() => openCreateForm(preset)}
-                className="rounded-full border border-[#D8CEC2] bg-[#FAF8F5] hover:bg-[#F3EFE8] hover:border-[#7C2D36]/40 px-3 py-1.5 text-xs font-medium text-[#18181B] transition-colors cursor-pointer"
+                className="inline-flex items-center justify-center gap-1 whitespace-nowrap rounded-full border border-[#D8CEC2] bg-[#FAF8F5] hover:bg-[#F3EFE8] hover:border-[#7C2D36]/40 px-3 py-1.5 text-xs font-medium leading-none text-[#18181B] transition-colors cursor-pointer"
               >
-                + {EVENT_TYPE_LABELS[preset]}
+                <Plus className="w-3 h-3 shrink-0 text-[#7C2D36]" strokeWidth={2.2} />
+                <span>{EVENT_TYPE_LABELS[preset]}</span>
               </button>
             ))}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <label htmlFor="event-type-filter" className="text-xs font-medium text-[#57534E]">
               Filter:
             </label>
@@ -229,7 +230,7 @@ export default function EventsPage() {
               id="event-type-filter"
               value={typeFilter}
               onChange={(e) => setTypeFilter(e.target.value as EventType | "ALL")}
-              className="h-[36px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3 text-xs font-medium text-[#18181B] leading-[34px] whitespace-nowrap focus-visible:outline-none focus-visible:border-[#7C2D36] focus-visible:ring-3 focus-visible:ring-[#7C2D36]/20"
+              className="h-[36px] w-auto rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] pl-3 pr-1.5 text-xs font-medium text-[#18181B] leading-[34px] whitespace-nowrap focus-visible:outline-none focus-visible:border-[#7C2D36] focus-visible:ring-3 focus-visible:ring-[#7C2D36]/20 cursor-pointer"
             >
               <option value="ALL">All Events ({state.events.length})</option>
               {EVENT_PRESET_TYPES.map((t) => (

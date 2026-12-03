@@ -119,9 +119,9 @@ export default function GuestPublicGalleryPage() {
               </h2>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
               <div>
-                <label htmlFor="guest-uploader-name" className="block text-xs font-semibold text-[#18181B] mb-1">
+                <label htmlFor="guest-uploader-name" className="block text-xs font-semibold text-[#18181B] mb-1.5">
                   Your Name (optional)
                 </label>
                 <input
@@ -130,18 +130,18 @@ export default function GuestPublicGalleryPage() {
                   value={guestName}
                   onChange={(e) => setGuestName(e.target.value)}
                   placeholder="e.g. Meera Mausi"
-                  className="w-full min-h-[44px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3.5 text-sm"
+                  className="w-full h-[44px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3.5 text-sm text-[#18181B] focus-visible:outline-none focus-visible:border-[#7C2D36] focus-visible:ring-[3px] focus-visible:ring-[#7C2D36]/20"
                 />
               </div>
               <div>
-                <label htmlFor="guest-photo-album" className="block text-xs font-semibold text-[#18181B] mb-1">
+                <label htmlFor="guest-photo-album" className="block text-xs font-semibold text-[#18181B] mb-1.5">
                   Ceremony Album
                 </label>
                 <select
                   id="guest-photo-album"
                   value={uploadAlbumId}
                   onChange={(e) => setUploadAlbumId(e.target.value)}
-                  className="w-full min-h-[44px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3 text-sm"
+                  className="w-full h-[44px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3 text-sm text-[#18181B] leading-[42px] whitespace-nowrap overflow-hidden text-ellipsis focus-visible:outline-none focus-visible:border-[#7C2D36] focus-visible:ring-[3px] focus-visible:ring-[#7C2D36]/20 cursor-pointer"
                 >
                   <option value="">Other / Wedding Memories</option>
                   {events.map((ev) => (
@@ -152,7 +152,7 @@ export default function GuestPublicGalleryPage() {
                 </select>
               </div>
               <div>
-                <label htmlFor="guest-photo-caption" className="block text-xs font-semibold text-[#18181B] mb-1">
+                <label htmlFor="guest-photo-caption" className="block text-xs font-semibold text-[#18181B] mb-1.5">
                   Caption (optional)
                 </label>
                 <input
@@ -161,7 +161,7 @@ export default function GuestPublicGalleryPage() {
                   value={caption}
                   onChange={(e) => setCaption(e.target.value)}
                   placeholder="e.g. Baraat arrival!"
-                  className="w-full min-h-[44px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3.5 text-sm"
+                  className="w-full h-[44px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3.5 text-sm text-[#18181B] focus-visible:outline-none focus-visible:border-[#7C2D36] focus-visible:ring-[3px] focus-visible:ring-[#7C2D36]/20"
                 />
               </div>
             </div>

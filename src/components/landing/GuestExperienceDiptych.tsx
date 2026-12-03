@@ -43,7 +43,7 @@ export function GuestExperienceDiptych() {
   const maxGuests = FEATURED_GUEST.maxGuests;
 
   return (
-    <section id="guest-experience" className="py-24 px-8 border-t border-[#E7E2DA]">
+    <section id="guest-experience" className="scroll-mt-20 py-24 px-8 border-t border-[#E7E2DA]">
       <div className="max-w-6xl mx-auto">
         <div className="max-w-2xl">
           <div className="text-[11px] font-medium uppercase tracking-[0.16em] text-[#7C2D36]">

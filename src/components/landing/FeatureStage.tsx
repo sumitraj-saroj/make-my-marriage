@@ -100,7 +100,7 @@ export function FeatureStage() {
   );
 
   return (
-    <section id="features" className="py-24 px-8 border-t border-[#E7E2DA]">
+    <section id="features" className="scroll-mt-20 py-24 px-8 border-t border-[#E7E2DA]">
       <div className="max-w-6xl mx-auto">
         <div className="max-w-2xl">
           <h2 className="font-serif text-[44px] leading-[1.1] tracking-[-0.015em] font-medium text-[#18181B]">

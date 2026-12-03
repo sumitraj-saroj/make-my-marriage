@@ -95,7 +95,7 @@ export function ThemeShowcase() {
   ).filter((ev): ev is DemoWeddingEvent => Boolean(ev));
 
   return (
-    <section id="themes" className="py-24 px-8 border-t border-[#E7E2DA]">
+    <section id="themes" className="scroll-mt-20 py-24 px-8 border-t border-[#E7E2DA]">
       <div className="max-w-6xl mx-auto">
         <div className="flex items-end justify-between gap-8">
           <div className="max-w-xl">

@@ -29,7 +29,7 @@ export function FaqAndFooter() {
 
   return (
     <>
-      <section id="faq" className="py-24 px-8 border-t border-[#E7E2DA]">
+      <section id="faq" className="scroll-mt-20 py-24 px-8 border-t border-[#E7E2DA]">
         <div className="max-w-2xl mx-auto">
           <h2 className="font-serif text-[40px] leading-[1.12] tracking-[-0.015em] font-medium text-[#18181B] text-center">
             Common questions

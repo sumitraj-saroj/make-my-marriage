@@ -90,7 +90,7 @@ export function HeroWorkspace() {
 
       <div
         id="workspace-preview"
-        className="max-w-5xl mx-auto mt-12 rounded-2xl border border-[#E7E2DA] bg-white shadow-[0_24px_60px_-24px_rgba(24,24,27,0.08)] overflow-hidden"
+        className="scroll-mt-24 max-w-5xl mx-auto mt-12 rounded-2xl border border-[#E7E2DA] bg-white shadow-[0_24px_60px_-24px_rgba(24,24,27,0.08)] overflow-hidden"
       >
         <div className="px-7 py-5 border-b border-[#E7E2DA] bg-[#FAF8F5]/75 flex items-center justify-between gap-6">
           <div className="flex items-center gap-4">

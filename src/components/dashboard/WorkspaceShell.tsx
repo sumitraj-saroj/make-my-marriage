@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   Calendar,
   CalendarDays,
@@ -42,8 +42,17 @@ const NAV_ITEMS = [
 
 export function WorkspaceShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const { state, activeMember, setActiveMemberId, resetDemoData } = useWorkspace();
+  const {
+    state,
+    isAuthenticated,
+    authUser,
+    logout,
+    activeMember,
+    setActiveMemberId,
+    resetDemoData,
+  } = useWorkspace();
   const { wedding, members } = state;
   const countdown = getWeddingCountdown(wedding.weddingDate, wedding.timeZone);
 
@@ -140,48 +149,74 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
       </div>
 
       <div className="p-4 border-t border-[#E7E2DA] space-y-3">
-        <div className="rounded-xl border border-[#E7E2DA] bg-[#FAF8F5] p-3">
-          <label
-            htmlFor="workspace-role-switcher"
-            className="block text-[10px] font-semibold uppercase tracking-[0.12em] text-[#57534E]"
-          >
-            Signed in as
-          </label>
-          <select
-            id="workspace-role-switcher"
-            value={activeMember.id}
-            onChange={(e) => setActiveMemberId(e.target.value)}
-            className="mt-1.5 w-full h-[34px] rounded-lg border border-[#D8CEC2] bg-white px-2.5 text-xs font-medium text-[#18181B] leading-[32px] whitespace-nowrap overflow-hidden text-ellipsis focus-visible:outline-none focus-visible:border-burgundy"
-          >
-            {members.map((member) => (
-              <option key={member.id} value={member.id}>
-                {member.name} ({member.role === "ADMIN" ? "Admin" : "Manager"})
-              </option>
-            ))}
-          </select>
-          <p className="mt-1.5 text-[11px] text-[#57534E]">
-            {activeMember.role === "ADMIN"
-              ? "Full access including Wedding Members."
-              : "Full planning access. Member admin restricted."}
-          </p>
-        </div>
+        {isAuthenticated && authUser ? (
+          <div className="rounded-xl border border-[#E7E2DA] bg-[#FAF8F5] p-3">
+            <div className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#57534E]">
+              Signed in as
+            </div>
+            <div className="mt-1 flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-[#18181B] truncate">
+                {authUser.name}
+              </span>
+              <span className="inline-flex items-center px-2 py-0.5 rounded-full border border-[#B8863B]/40 bg-white text-[10px] font-semibold text-[#7C2D36] shrink-0">
+                {activeMember.role === "ADMIN" ? "Admin" : "Manager"}
+              </span>
+            </div>
+            <p className="mt-1 text-[11px] text-[#57534E] truncate">{authUser.email}</p>
+          </div>
+        ) : (
+          <div className="rounded-xl border border-[#E7E2DA] bg-[#FAF8F5] p-3">
+            <label
+              htmlFor="workspace-role-switcher"
+              className="block text-[10px] font-semibold uppercase tracking-[0.12em] text-[#57534E]"
+            >
+              Demo view as
+            </label>
+            <select
+              id="workspace-role-switcher"
+              value={activeMember.id}
+              onChange={(e) => setActiveMemberId(e.target.value)}
+              className="mt-1.5 w-full h-[34px] rounded-lg border border-[#D8CEC2] bg-white px-2.5 text-xs font-medium text-[#18181B] leading-[32px] whitespace-nowrap overflow-hidden text-ellipsis focus-visible:outline-none focus-visible:border-burgundy"
+            >
+              {members.map((member) => (
+                <option key={member.id} value={member.id}>
+                  {member.name} ({member.role === "ADMIN" ? "Admin" : "Manager"})
+                </option>
+              ))}
+            </select>
+            <p className="mt-1.5 text-[11px] text-[#57534E]">
+              {activeMember.role === "ADMIN"
+                ? "Full access including Wedding Members."
+                : "Full planning access. Member admin restricted."}
+            </p>
+          </div>
+        )}
 
         <div className="flex items-center justify-between gap-2 px-1 text-xs">
+          {!isAuthenticated ? (
+            <button
+              type="button"
+              onClick={resetDemoData}
+              className="inline-flex items-center gap-1.5 text-[#57534E] hover:text-[#7C2D36] transition-colors cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.6} />
+              Reset demo
+            </button>
+          ) : (
+            <span className="text-[11px] text-[#57534E]">Live session</span>
+          )}
           <button
             type="button"
-            onClick={resetDemoData}
-            className="inline-flex items-center gap-1.5 text-[#57534E] hover:text-[#7C2D36] transition-colors cursor-pointer"
-          >
-            <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.6} />
-            Reset demo
-          </button>
-          <Link
-            href="/login"
-            className="inline-flex items-center gap-1.5 text-[#57534E] hover:text-[#18181B] transition-colors"
+            onClick={async () => {
+              await logout();
+              router.push("/login");
+              router.refresh();
+            }}
+            className="inline-flex items-center gap-1.5 text-[#57534E] hover:text-[#18181B] transition-colors cursor-pointer"
           >
             <LogOut className="w-3.5 h-3.5" strokeWidth={1.6} />
             Log out
-          </Link>
+          </button>
         </div>
       </div>
     </div>
@@ -225,8 +260,8 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
 
           <div className="flex items-center gap-2.5 shrink-0">
             <Link
-              href={`/g/${wedding.gallery.shareToken}`}
-              target="_blank"
+              href={wedding.gallery.shareToken ? `/g/${wedding.gallery.shareToken}` : "/photos"}
+              target={wedding.gallery.shareToken ? "_blank" : undefined}
               className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-[#E7E2DA] bg-white hover:bg-[#F3EFE8] px-3.5 py-1.5 text-xs font-medium text-[#18181B] transition-colors whitespace-nowrap"
             >
               <QrCode className="w-3.5 h-3.5 text-[#7C2D36]" strokeWidth={1.6} />

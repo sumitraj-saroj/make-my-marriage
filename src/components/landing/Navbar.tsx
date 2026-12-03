@@ -44,7 +44,7 @@ export function Navbar() {
             Log In
           </Link>
           <Link
-            href="/dashboard"
+            href="/signup"
             className="hidden sm:inline-flex whitespace-nowrap items-center justify-center rounded-full border border-[#531B22] bg-gradient-to-b from-[#8F3843] via-[#7C2D36] to-[#65222A] hover:from-[#9A3E4A] hover:via-[#86323C] hover:to-[#6D252E] active:scale-[0.98] px-4 py-1.5 text-[13px] font-medium text-[#FAF8F5] shadow-[inset_0_1px_0_rgba(255,255,255,0.28),inset_0_-1px_0_rgba(0,0,0,0.22),0_2px_6px_rgba(74,25,32,0.24),0_1px_2px_rgba(24,24,27,0.14)] transition-all"
           >
             Create Your Wedding
@@ -95,7 +95,7 @@ export function Navbar() {
           </nav>
           <div className="pt-2 border-t border-[#E7E2DA]">
             <Link
-              href="/dashboard"
+              href="/signup"
               onClick={() => setMobileOpen(false)}
               className="min-h-[44px] w-full inline-flex items-center justify-center rounded-full border border-[#531B22] bg-gradient-to-b from-[#8F3843] via-[#7C2D36] to-[#65222A] px-4 py-2 text-sm font-medium text-[#FAF8F5]"
             >

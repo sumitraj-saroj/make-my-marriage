@@ -98,6 +98,101 @@ export const DISCOVER_VENDORS_CATALOG: DiscoveredVendor[] = [
   },
 ];
 
+export function createAuthenticatedWeddingState(params: {
+  wedding: {
+    id: string;
+    brideName: string;
+    groomName: string;
+    title: string;
+    description: string;
+    weddingDate: string;
+    timeZone: string;
+    location: {
+      formattedAddress: string;
+      city: string;
+      state: string;
+      country: string;
+    };
+    website: {
+      slug: string;
+      theme: "classic_indian" | "minimal_elegant" | "modern_celebration";
+      isPublished: boolean;
+      welcomeMessage: string;
+      showGallery: boolean;
+    };
+    gallery: {
+      shareToken?: string;
+      isEnabled: boolean;
+      guestUploadEnabled: boolean;
+    };
+    livestream: {
+      youtubeUrl: string | null;
+      videoId: string | null;
+    };
+  };
+  member: {
+    id: string;
+    name: string;
+    email: string;
+    role: "ADMIN" | "MANAGER";
+    joinedAt: string;
+  };
+}): WeddingWorkspaceState {
+  const { wedding, member } = params;
+  return {
+    wedding: {
+      id: wedding.id,
+      brideName: wedding.brideName,
+      groomName: wedding.groomName,
+      title: wedding.title,
+      description: wedding.description,
+      weddingDate: wedding.weddingDate,
+      timeZone: wedding.timeZone,
+      coverLabel: `${wedding.groomName} & ${wedding.brideName}`,
+      coverDataUrl: null,
+      location: {
+        formattedAddress: wedding.location.formattedAddress,
+        city: wedding.location.city,
+        state: wedding.location.state,
+        country: wedding.location.country || "India",
+      },
+      website: {
+        slug: wedding.website.slug,
+        theme: wedding.website.theme,
+        isPublished: wedding.website.isPublished,
+        welcomeMessage: wedding.website.welcomeMessage,
+        showGallery: wedding.website.showGallery,
+      },
+      gallery: {
+        shareToken: wedding.gallery.shareToken ?? "",
+        isEnabled: wedding.gallery.isEnabled,
+        guestUploadEnabled: wedding.gallery.guestUploadEnabled,
+      },
+      livestream: {
+        youtubeUrl: wedding.livestream.youtubeUrl,
+        videoId: wedding.livestream.videoId,
+      },
+    },
+    members: [
+      {
+        id: member.id,
+        name: member.name,
+        email: member.email,
+        relation: member.role === "ADMIN" ? "Wedding Admin" : "Family Manager",
+        role: member.role,
+        joinedAt: member.joinedAt,
+      },
+    ],
+    memberInvites: [],
+    events: [],
+    tasks: [],
+    guests: [],
+    expenses: [],
+    vendors: [],
+    photos: [],
+  };
+}
+
 export function createInitialWorkspaceState(): WeddingWorkspaceState {
   return {
     wedding: {

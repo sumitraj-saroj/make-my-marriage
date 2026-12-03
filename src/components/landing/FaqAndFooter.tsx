@@ -78,7 +78,7 @@ export function FaqAndFooter() {
           </p>
           <div className="mt-8 flex flex-col items-center gap-3">
             <Link
-              href="/dashboard"
+              href="/signup"
               className="min-h-[44px] w-full sm:w-auto whitespace-nowrap inline-flex items-center justify-center gap-2.5 rounded-full border border-[#E7E2DA] bg-gradient-to-b from-white via-[#FAF8F5] to-[#EFEAE0] hover:from-white hover:to-[#F3EFE8] active:scale-[0.98] px-7 py-3.5 text-[15px] font-semibold text-[#4A1920] shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_3px_10px_rgba(0,0,0,0.22)] transition-all cursor-pointer"
             >
               <CalendarPlus className="w-4 h-4 shrink-0 text-[#7C2D36]" strokeWidth={1.75} />

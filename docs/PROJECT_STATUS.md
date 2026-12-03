@@ -6,7 +6,8 @@ Live progress tracker for **Make My Marriage** alongside the architecture docs i
 
 - **Product & Technical Design (`docs/`):** Complete
 - **Interactive Frontend Workspace & Public Guest Portal (`src/`):** Complete (client-side `localStorage` persistence seeded with Sumit & Princi demo wedding)
-- **Backend APIs, MongoDB & External Services (`Phase 1+`):** Staged next
+- **Authentication, Sessions & Wedding Onboarding (`Phase 1A`):** Complete (MongoDB + Mongoose models, `scrypt` hashing, HTTP-only `mmm_session` cookies, `/signup`, `/login`, `/create-wedding`, `/forgot-password`, `/reset-password`)
+- **Remaining Domain CRUD APIs & External Services (`Phase 1B+`):** Staged next
 
 ---
 
@@ -50,10 +51,18 @@ Live progress tracker for **Make My Marriage** alongside the architecture docs i
 - Audited and verified responsive layouts across mobile (`320px`, `375px`), tablet (`768px`), and desktop (`1274px`, `1440px`) viewports with zero horizontal overflow, clean Chromium native `<select>` alignment, single-line dashboard headers, and zero hydration errors.
 - Completed full-repo standards and spec audit fixes: Web Crypto capability tokens, integer RSVP validation, post-hydration form synchronization, centralized paise conversion, and aligned `Modern Celebration` theme preview tokens.
 
+### 8. Real Authentication, Sessions & Wedding Onboarding (`Phase 1A`)
+- Installed `mongoose` and `zod`, added singleton MongoDB connector (`src/lib/db/mongoose.ts`), explicit index sync script (`scripts/sync-indexes.ts`, `npm run db:sync-indexes`), health endpoint (`GET /api/health` returning `{ status: "healthy", db: "connected" }`), MongoDB fixed-window rate limiter (`src/lib/security/rate-limit.ts`), and standardized API envelopes + `APP_BASE_URL` same-origin checks (`src/lib/api/response.ts`).
+- Implemented Mongoose schemas (`User`, `Session`, `PasswordReset`, `Wedding`, `Membership`, `RateLimit`) enforcing PRD Rule 1 (`memberships.userId` unique index), immutable `website.slug`, and 22-char `gallery.shareToken`.
+- Built `crypto.scrypt` password hashing (`src/lib/security/tokens.ts`), `HttpOnly` `mmm_session` cookie management (`src/lib/security/session.ts`, omitting `gallery.shareToken` from auth projections), and auth guards (`src/lib/security/guards.ts`), plus `(dashboard)/layout.tsx` membership redirect to `/create-wedding` when an authenticated user has no wedding.
+- Extracted domain logic into `src/modules/auth/service.ts` and `src/modules/wedding/service.ts` backed by shared Zod schemas (`src/lib/validation/auth.ts`), wired behind thin Route Handlers for `/api/auth/signup`, `/api/auth/login`, `/api/auth/logout`, `/api/auth/me`, `/api/auth/forgot-password`, `/api/auth/reset-password`, and transactional `POST /api/weddings`.
+- Built `/signup`, `/create-wedding`, `/forgot-password`, `/reset-password`, updated `/login` and landing CTAs, and wired `WorkspaceProvider` / `WorkspaceShell` to hydrate authenticated wedding sessions while keeping the demo workspace accessible.
+- Verified live MongoDB Atlas connectivity, index sync, typecheck, production build, and full auth + wedding onboarding flows.
+
 ---
 
 ## Staged Next Milestones
 
-- **Backend Persistence & Auth (`Phase 1`):** Implement MongoDB Atlas connection, Mongoose schemas from `DATABASE_DESIGN.md`, HTTP-only session cookies + signup/login `/api/*` endpoints, and wire `useWorkspace()` mutations to server routes.
+- **Workspace Domain APIs (`Phase 1B`):** Implement `/api/events/*`, `/api/tasks/*`, `/api/guests/*`, `/api/expenses/*`, `/api/vendors/*`, `/api/members/*`, and `/api/public/*`, and migrate `useWorkspace()` mutations off `localStorage`.
 - **Cloudflare R2 & Email Delivery (`Phase 2`):** Add R2 presigned photo uploads (`MAX_PHOTO_SIZE_BYTES = 15 MB`), `noindex` security headers on private routes, and Resend transactional emails for member invites, guest invitations, and reminders.
 - **Live Vendor Search & Verification (`Phase 3`):** Wire Google Places API proxy behind `/api/weddings/[id]/vendors/search`, add API/integration test coverage, and complete production deployment checks.

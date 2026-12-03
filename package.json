@@ -8,7 +8,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "db:sync-indexes": "node --env-file=.env.local --experimental-strip-types scripts/sync-indexes.ts"
   },
   "keywords": [],
   "author": "",
@@ -16,11 +17,13 @@
   "dependencies": {
     "border-beam": "^1.4.1",
     "lucide-react": "^1.86.0",
+    "mongoose": "^9.13.2",
     "motion": "^14.14.0",
     "next": "^16.5.0",
     "qrcode": "^1.5.4",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.5",

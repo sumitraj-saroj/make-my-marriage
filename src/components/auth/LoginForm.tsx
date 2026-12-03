@@ -5,22 +5,32 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertCircle, Check, CheckCircle2, Eye, EyeOff, Loader2 } from "lucide-react";
 import { isValidEmail } from "@/lib/workspace/helpers";
+import { useWorkspace } from "@/lib/workspace/store";
 
-type NoticeState = {
-  kind: "info";
-  message: string;
-} | null;
+interface LoginFormProps {
+  resetSuccess?: boolean;
+}
 
-export function LoginForm() {
+interface LoginApiResponse {
+  ok: boolean;
+  data?: {
+    hasWedding: boolean;
+  };
+  error?: {
+    message?: string;
+  };
+}
+
+export function LoginForm({ resetSuccess = false }: LoginFormProps) {
   const router = useRouter();
+  const { refreshAuth } = useWorkspace();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [rememberMe, setRememberMe] = useState(false);
+  const [rememberMe, setRememberMe] = useState(true);
   const [showPassword, setShowPassword] = useState(false);
   const [emailError, setEmailError] = useState<string | null>(null);
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<NoticeState>(null);
   const [submitting, setSubmitting] = useState(false);
 
   function validate(): boolean {
@@ -44,11 +54,10 @@ export function LoginForm() {
     return valid;
   }
 
-  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (submitting) return;
 
-    setNotice(null);
     setAuthError(null);
 
     if (!validate()) {
@@ -56,15 +65,34 @@ export function LoginForm() {
     }
 
     setSubmitting(true);
-    window.setTimeout(() => {
-      if (email.trim().toLowerCase() === "sumit@example.com" && password === "demo1234") {
-        router.push("/dashboard");
+    try {
+      const response = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: email.trim(),
+          password,
+          rememberMe,
+        }),
+      });
+
+      const payload = (await response.json().catch(() => null)) as LoginApiResponse | null;
+
+      if (!response.ok || !payload?.ok) {
+        setAuthError(
+          payload?.error?.message || "Invalid email or password. Please try again."
+        );
+        setSubmitting(false);
         return;
       }
 
+      await refreshAuth();
+      router.push(payload.data?.hasWedding ? "/dashboard" : "/create-wedding");
+      router.refresh();
+    } catch {
+      setAuthError("Unable to reach the server right now. Please try again.");
       setSubmitting(false);
-      setAuthError("Incorrect email or password. Please try again.");
-    }, 600);
+    }
   }
 
   return (
@@ -78,14 +106,14 @@ export function LoginForm() {
         </p>
       </div>
 
-      {notice && (
+      {resetSuccess && (
         <div
           role="status"
           aria-live="polite"
           className="mt-6 rounded-xl border border-[#B8863B]/40 bg-[#FAF8F5] px-4 py-3 text-xs leading-relaxed text-[#18181B] flex items-start gap-2.5"
         >
           <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-[#7C2D36]" strokeWidth={1.75} />
-          <span>{notice.message}</span>
+          <span>Your password has been updated. Log in with your new password.</span>
         </div>
       )}
 
@@ -127,19 +155,12 @@ export function LoginForm() {
             <label htmlFor="login-password" className="block text-[13px] font-medium text-[#18181B]">
               Password
             </label>
-            <button
-              type="button"
-              onClick={() =>
-                setNotice({
-                  kind: "info",
-                  message:
-                    "Password reset links (/forgot-password) will send via Resend once Phase 1 auth routes are added.",
-                })
-              }
-              className="text-xs font-medium text-[#7C2D36] hover:text-[#63222A] underline decoration-[#B8863B]/70 underline-offset-4 cursor-pointer"
+            <Link
+              href="/forgot-password"
+              className="text-xs font-medium text-[#7C2D36] hover:text-[#63222A] underline decoration-[#B8863B]/70 underline-offset-4"
             >
               Forgot password?
-            </button>
+            </Link>
           </div>
           <div className="relative mt-2">
             <input
@@ -241,14 +262,25 @@ export function LoginForm() {
         </button>
       </form>
 
-      <div className="mt-6 md:mt-7 pt-5 md:pt-6 border-t border-[#E7E2DA] flex flex-wrap items-center justify-between gap-2 text-xs text-[#57534E]">
-        <span>Starting a new wedding?</span>
-        <Link
-          href="/dashboard"
-          className="font-semibold text-[#7C2D36] hover:text-[#63222A] underline decoration-[#B8863B]/70 underline-offset-4"
-        >
-          Open Sumit &amp; Princi workspace
-        </Link>
+      <div className="mt-6 md:mt-7 pt-5 md:pt-6 border-t border-[#E7E2DA] space-y-2.5 text-xs text-[#57534E]">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span>New to Make My Marriage?</span>
+          <Link
+            href="/signup"
+            className="font-semibold text-[#7C2D36] hover:text-[#63222A] underline decoration-[#B8863B]/70 underline-offset-4"
+          >
+            Create an account
+          </Link>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span>Just exploring?</span>
+          <Link
+            href="/dashboard"
+            className="font-medium text-[#57534E] hover:text-[#18181B] underline decoration-[#D8CEC2] underline-offset-4"
+          >
+            Open Sumit &amp; Princi demo
+          </Link>
+        </div>
       </div>
     </div>
   );

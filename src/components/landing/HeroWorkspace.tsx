@@ -73,7 +73,7 @@ export function HeroWorkspace() {
 
         <div className="mt-7 sm:mt-8 flex flex-col sm:flex-row items-center justify-center gap-4 sm:gap-7">
           <Link
-            href="/dashboard"
+            href="/signup"
             className="min-h-[44px] w-full sm:w-auto whitespace-nowrap inline-flex items-center justify-center gap-2.5 rounded-full border border-[#531B22] bg-gradient-to-b from-[#8F3843] via-[#7C2D36] to-[#65222A] hover:from-[#9A3E4A] hover:via-[#86323C] hover:to-[#6D252E] active:scale-[0.98] active:shadow-[inset_0_2px_4px_rgba(0,0,0,0.28)] px-6 py-3 text-[15px] font-medium text-[#FAF8F5] shadow-[inset_0_1px_0_rgba(255,255,255,0.3),inset_0_-1px_0_rgba(0,0,0,0.24),0_3px_8px_rgba(74,25,32,0.28),0_1px_2px_rgba(24,24,27,0.16)] transition-all"
           >
             <CalendarPlus className="w-4 h-4 shrink-0 text-[#FAF8F5]/95" strokeWidth={1.75} />

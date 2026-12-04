@@ -103,6 +103,19 @@ export function isValidEmail(email: string): boolean {
 }
 
 /**
+ * Check whether an optional external URL uses http(s) to block javascript:/data: links.
+ */
+export function isSafeHttpUrl(url: string | null | undefined): url is string {
+  if (!url) return false;
+  try {
+    const parsed = new URL(url.trim());
+    return parsed.protocol === "https:" || parsed.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Convert an INR rupee input amount into integer paise.
  */
 export function rupeesToPaise(rupees: number): number {

@@ -13,9 +13,9 @@ export default function WebsiteBuilderPage() {
   const { website } = wedding;
 
   const [welcomeDraft, setWelcomeDraft] = useState(website.welcomeMessage);
-  const [slugDraft, setSlugDraft] = useState(website.slug);
-  const [slugError, setSlugError] = useState<string | null>(null);
+  const [websiteError, setWebsiteError] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const [savingWelcome, setSavingWelcome] = useState(false);
   const [copied, setCopied] = useState(false);
 
   const [origin, setOrigin] = useState("https://makemymarriage.in");
@@ -26,38 +26,40 @@ export default function WebsiteBuilderPage() {
 
   useEffect(() => {
     setWelcomeDraft(website.welcomeMessage);
-    setSlugDraft(website.slug);
-  }, [website.welcomeMessage, website.slug]);
+  }, [website.welcomeMessage]);
 
   const publicPath = `/w/${website.slug}`;
   const fullPublicUrl = `${origin}${publicPath}`;
 
   const showSaved = (text: string) => {
+    setWebsiteError(null);
     setSavedNotice(text);
     window.setTimeout(() => setSavedNotice(null), 2500);
   };
 
-  const handleSelectTheme = (themeId: WebsiteThemeId) => {
-    updateWebsiteSettings({ theme: themeId });
+  const handleSelectTheme = async (themeId: WebsiteThemeId) => {
+    setWebsiteError(null);
+    const res = await updateWebsiteSettings({ theme: themeId });
+    if (!res.ok) {
+      setWebsiteError(res.error ?? "Unable to update website theme.");
+      return;
+    }
     const theme = WEBSITE_THEMES.find((t) => t.id === themeId);
     showSaved(`Applied ${theme?.name ?? themeId} website theme.`);
   };
 
-  const handleSaveWelcome = (e: React.FormEvent) => {
+  const handleSaveWelcome = async (e: React.FormEvent) => {
     e.preventDefault();
-    updateWebsiteSettings({ welcomeMessage: welcomeDraft.trim() });
-    showSaved("Updated wedding website welcome message.");
-  };
-
-  const handleSaveSlug = (e: React.FormEvent) => {
-    e.preventDefault();
-    setSlugError(null);
-    const res = updateWebsiteSettings({ slug: slugDraft });
+    if (savingWelcome) return;
+    setWebsiteError(null);
+    setSavingWelcome(true);
+    const res = await updateWebsiteSettings({ welcomeMessage: welcomeDraft.trim() });
+    setSavingWelcome(false);
     if (!res.ok) {
-      setSlugError(res.error ?? "Unable to update website address.");
+      setWebsiteError(res.error ?? "Unable to update welcome message.");
       return;
     }
-    showSaved("Updated public wedding website address.");
+    showSaved("Updated wedding website welcome message.");
   };
 
   const handleCopyUrl = async () => {
@@ -108,6 +110,16 @@ export default function WebsiteBuilderPage() {
         </div>
       </div>
 
+      {websiteError && (
+        <div
+          role="alert"
+          aria-live="polite"
+          className="rounded-xl border border-[#B85C5A]/45 bg-[#FDF4F4] px-4 py-3 text-sm text-[#9E3434]"
+        >
+          {websiteError}
+        </div>
+      )}
+
       {savedNotice && (
         <div
           role="status"
@@ -131,34 +143,8 @@ export default function WebsiteBuilderPage() {
             <p className="font-mono text-sm text-[#18181B] break-all">
               {publicPath}
             </p>
-            <form onSubmit={handleSaveSlug} className="mt-2 flex flex-wrap items-center gap-2">
-              <label htmlFor="website-slug-input" className="sr-only">
-                Custom website address slug
-              </label>
-              <div className="inline-flex items-center rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3 min-h-[38px]">
-                <span className="font-mono text-xs text-[#57534E]">/w/</span>
-                <input
-                  id="website-slug-input"
-                  type="text"
-                  value={slugDraft}
-                  onChange={(e) => setSlugDraft(e.target.value)}
-                  className="bg-transparent font-mono text-xs text-[#18181B] focus:outline-none min-w-[180px]"
-                />
-              </div>
-              <button
-                type="submit"
-                className="min-h-[38px] rounded-full border border-[#D8CEC2] bg-white hover:bg-[#FAF8F5] px-4 text-xs font-medium text-[#18181B] cursor-pointer"
-              >
-                Update Slug
-              </button>
-            </form>
-            {slugError && (
-              <p role="alert" className="text-xs font-medium text-[#991B1B]">
-                {slugError}
-              </p>
-            )}
             <p className="text-xs text-[#57534E]">
-              Shareable custom link for {wedding.title}.
+              Locked permanent guest address for {wedding.title} so printed and shared links never break.
             </p>
           </div>
 
@@ -167,10 +153,15 @@ export default function WebsiteBuilderPage() {
               <input
                 type="checkbox"
                 checked={website.isPublished}
-                onChange={(e) => {
-                  updateWebsiteSettings({ isPublished: e.target.checked });
+                onChange={async (e) => {
+                  const checked = e.target.checked;
+                  const res = await updateWebsiteSettings({ isPublished: checked });
+                  if (!res.ok) {
+                    setWebsiteError(res.error ?? "Unable to update publication status.");
+                    return;
+                  }
                   showSaved(
-                    e.target.checked
+                    checked
                       ? "Wedding website is now published for guests."
                       : "Wedding website is currently hidden (unpublished)."
                   );
@@ -184,8 +175,13 @@ export default function WebsiteBuilderPage() {
               <input
                 type="checkbox"
                 checked={website.showGallery}
-                onChange={(e) => {
-                  updateWebsiteSettings({ showGallery: e.target.checked });
+                onChange={async (e) => {
+                  const checked = e.target.checked;
+                  const res = await updateWebsiteSettings({ showGallery: checked });
+                  if (!res.ok) {
+                    setWebsiteError(res.error ?? "Unable to update gallery visibility.");
+                    return;
+                  }
                   showSaved("Updated gallery visibility on website.");
                 }}
                 className="h-4 w-4 accent-[#7C2D36]"
@@ -279,9 +275,10 @@ export default function WebsiteBuilderPage() {
           <div className="flex justify-end">
             <button
               type="submit"
-              className="min-h-[44px] rounded-full bg-[#7C2D36] hover:bg-[#63222A] px-6 text-sm font-medium text-[#FAF8F5] cursor-pointer"
+              disabled={savingWelcome}
+              className="min-h-[44px] rounded-full bg-[#7C2D36] hover:bg-[#63222A] disabled:opacity-60 px-6 text-sm font-medium text-[#FAF8F5] cursor-pointer"
             >
-              Save Welcome Note
+              {savingWelcome ? "Saving..." : "Save Welcome Note"}
             </button>
           </div>
         </form>

@@ -1,28 +1,7 @@
 import { z } from "zod";
-import { COMMON_TIMEZONES } from "@/lib/workspace/labels";
-
-function isValidCalendarDate(value: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const [y, m, d] = value.split("-").map(Number);
-  const dt = new Date(Date.UTC(y, m - 1, d));
-  return (
-    dt.getUTCFullYear() === y &&
-    dt.getUTCMonth() === m - 1 &&
-    dt.getUTCDate() === d
-  );
-}
-
-const validTimeZoneSet = new Set<string>(COMMON_TIMEZONES);
-
-function isValidTimeZone(tz: string): boolean {
-  if (validTimeZoneSet.has(tz)) return true;
-  try {
-    Intl.DateTimeFormat(undefined, { timeZone: tz });
-    return true;
-  } catch {
-    return false;
-  }
-}
+import { isValidCalendarDate } from "@/lib/workspace/helpers";
+import { createEventSchema } from "./events";
+import { isValidTimeZone, weddingLocationInputSchema } from "./wedding";
 
 export const signupSchema = z.object({
   name: z
@@ -90,19 +69,7 @@ export const createWeddingSchema = z.object({
     .trim()
     .default("Asia/Kolkata")
     .refine(isValidTimeZone, "Please select a valid timezone."),
-  location: z.object({
-    formattedAddress: z
-      .string()
-      .trim()
-      .min(2, "Please enter the wedding city or venue location.")
-      .max(300, "Location must be 300 characters or fewer."),
-    city: z.string().trim().max(120).optional().nullable(),
-    state: z.string().trim().max(120).optional().nullable(),
-    country: z.string().trim().max(120).optional().nullable(),
-    latitude: z.number().min(-90).max(90).optional().nullable(),
-    longitude: z.number().min(-180).max(180).optional().nullable(),
-    googlePlaceId: z.string().trim().max(200).optional().nullable(),
-  }),
+  location: weddingLocationInputSchema,
   websiteTheme: z
     .enum(["classic_indian", "minimal_elegant", "modern_celebration"])
     .optional()
@@ -114,6 +81,11 @@ export const createWeddingSchema = z.object({
     .optional()
     .nullable(),
   isPublished: z.boolean().optional().default(false),
+  starterEvents: z
+    .array(createEventSchema)
+    .max(12, "You can include up to 12 starter ceremonies during onboarding.")
+    .optional()
+    .default([]),
 });
 
 export type SignupInput = z.infer<typeof signupSchema>;

@@ -26,6 +26,7 @@ import {
   createCapabilityToken,
   createId,
   createPhotoRecord,
+  isSafeHttpUrl,
   isValidEmail,
   parseYouTubeVideoId,
   rupeesToPaise,
@@ -96,19 +97,19 @@ interface WorkspaceContextValue {
     state?: string;
     formattedAddress?: string;
     coverDataUrl?: string | null;
-  }) => void;
+  }) => Promise<ActionResult>;
   updateWebsiteSettings: (patch: {
     slug?: string;
     theme?: WebsiteThemeId;
     isPublished?: boolean;
     welcomeMessage?: string;
     showGallery?: boolean;
-  }) => ActionResult;
+  }) => Promise<ActionResult>;
   updateGallerySettings: (patch: {
     isEnabled?: boolean;
     guestUploadEnabled?: boolean;
-  }) => void;
-  updateLivestream: (youtubeUrl: string | null) => ActionResult;
+  }) => Promise<ActionResult>;
+  updateLivestream: (youtubeUrl: string | null) => Promise<ActionResult>;
 
   // Members (Admin only)
   inviteMember: (email: string, role: MemberRole) => ActionResult;
@@ -128,14 +129,14 @@ interface WorkspaceContextValue {
     description: string;
     dressCode: string;
     coverDataUrl?: string | null;
-  }) => ActionResult;
-  seedOnboardingEvents: (
-    weddingId: string,
-    eventsInput: Array<Omit<WeddingEvent, "id">>
-  ) => void;
-  updateEvent: (eventId: string, patch: Partial<Omit<WeddingEvent, "id">>) => ActionResult;
+  }) => Promise<ActionResult>;
+  updateEvent: (
+    eventId: string,
+    patch: Partial<Omit<WeddingEvent, "id">>
+  ) => Promise<ActionResult>;
   getEventDeleteImpact: (eventId: string) => EventDeleteImpact;
-  deleteEvent: (eventId: string) => void;
+  fetchEventDeleteImpact: (eventId: string) => Promise<EventDeleteImpact>;
+  deleteEvent: (eventId: string) => Promise<ActionResult>;
 
   // Tasks
   addTask: (input: {
@@ -250,6 +251,36 @@ function sanitizeWorkspaceForStorage(
   };
 }
 
+async function apiRequest<T>(
+  url: string,
+  options?: RequestInit
+): Promise<{ ok: true; data: T } | { ok: false; error: string }> {
+  try {
+    const res = await fetch(url, {
+      cache: "no-store",
+      ...options,
+      headers: {
+        ...(options?.body ? { "Content-Type": "application/json" } : {}),
+        ...(options?.headers ?? {}),
+      },
+    });
+    const payload = (await res.json().catch(() => null)) as {
+      ok?: boolean;
+      data?: T;
+      error?: { message?: string };
+    } | null;
+    if (!res.ok || !payload?.ok || payload.data === undefined) {
+      return {
+        ok: false,
+        error: payload?.error?.message || "Unable to save changes. Please try again.",
+      };
+    }
+    return { ok: true, data: payload.data };
+  } catch {
+    return { ok: false, error: "Unable to reach the server right now. Please try again." };
+  }
+}
+
 export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<WeddingWorkspaceState>(() => createInitialWorkspaceState());
   const [activeMemberId, setActiveMemberIdState] = useState<string>("mem_sumit");
@@ -285,8 +316,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const applyAuthenticatedContext = useCallback(
-    (params: ServerWorkspaceAuth) => {
-      const { user, membership, wedding } = params;
+    (params: ServerWorkspaceAuth & { events?: WeddingEvent[] }) => {
+      const { user, membership, wedding, events } = params;
       const weddingStorageKey = `${STORAGE_KEY}_${wedding.id}`;
       setAuthUser(user);
       setStorageKey(weddingStorageKey);
@@ -312,6 +343,12 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
           joinedAt: membership.joinedAt,
         },
       });
+      if (events) {
+        resolvedState = {
+          ...resolvedState,
+          events: sortEventsChronologically(events),
+        };
+      }
       try {
         const cachedRaw = window.localStorage.getItem(weddingStorageKey);
         if (cachedRaw) {
@@ -320,14 +357,9 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
             const hasMember = parsed.members.some((m) => m.id === user.id);
             resolvedState = {
               ...parsed,
-              wedding: {
-                ...parsed.wedding,
-                ...resolvedState.wedding,
-                gallery: {
-                  ...(parsed.wedding.gallery ?? resolvedState.wedding.gallery),
-                  shareToken: "",
-                },
-              },
+              // Wedding config and events are authoritative from MongoDB in Slice 1
+              wedding: resolvedState.wedding,
+              events: sortEventsChronologically(events ?? []),
               members: hasMember
                 ? parsed.members.map((m) =>
                     m.id === user.id
@@ -379,29 +411,27 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       setAuthUser(user);
 
       if (wedding && membership) {
-        let fetchedGalleryUrl: string | null = null;
-        try {
-          const galleryRes = await fetch("/api/photos/share-info", {
-            cache: "no-store",
-          });
-          if (galleryRes.ok) {
-            const galleryPayload = (await galleryRes.json().catch(() => null)) as {
-              ok?: boolean;
-              data?: { galleryUrl?: string };
-            } | null;
-            if (galleryPayload?.ok && galleryPayload.data?.galleryUrl) {
-              fetchedGalleryUrl = galleryPayload.data.galleryUrl;
-            }
-          }
-        } catch {
-          // Non-fatal fallback
-        }
+        const [shareInfoRes, currentWeddingRes, eventsRes] = await Promise.all([
+          apiRequest<{ galleryUrl?: string }>("/api/photos/share-info"),
+          apiRequest<{ wedding: ServerWorkspaceAuth["wedding"] }>("/api/weddings/current"),
+          apiRequest<{ items: WeddingEvent[] }>("/api/events"),
+        ]);
+
+        const fetchedGalleryUrl =
+          shareInfoRes.ok && shareInfoRes.data.galleryUrl
+            ? shareInfoRes.data.galleryUrl
+            : null;
+        const authoritativeWedding = currentWeddingRes.ok
+          ? currentWeddingRes.data.wedding
+          : wedding;
+        const authoritativeEvents = eventsRes.ok ? eventsRes.data.items : [];
 
         setAuthenticatedGalleryUrl(fetchedGalleryUrl);
         applyAuthenticatedContext({
           user,
           membership,
-          wedding,
+          wedding: authoritativeWedding,
+          events: authoritativeEvents,
         });
       } else {
         setAuthenticatedGalleryUrl(null);
@@ -525,7 +555,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const updateWeddingDetails = useCallback(
-    (patch: {
+    async (patch: {
       brideName?: string;
       groomName?: string;
       title?: string;
@@ -536,7 +566,63 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       state?: string;
       formattedAddress?: string;
       coverDataUrl?: string | null;
-    }) => {
+    }): Promise<ActionResult> => {
+      if (authUser) {
+        const nextCity = patch.city ?? state.wedding.location.city;
+        const nextState = patch.state ?? state.wedding.location.state;
+        const formattedAddress =
+          patch.formattedAddress ??
+          ([nextCity, nextState].filter(Boolean).join(", ") ||
+            state.wedding.location.formattedAddress);
+
+        const res = await apiRequest<{ wedding: ServerWorkspaceAuth["wedding"] }>(
+          "/api/weddings/current",
+          {
+            method: "PATCH",
+            body: JSON.stringify({
+              ...(patch.brideName !== undefined ? { brideName: patch.brideName } : {}),
+              ...(patch.groomName !== undefined ? { groomName: patch.groomName } : {}),
+              ...(patch.title !== undefined ? { title: patch.title } : {}),
+              ...(patch.description !== undefined
+                ? { description: patch.description || null }
+                : {}),
+              ...(patch.weddingDate !== undefined ? { weddingDate: patch.weddingDate } : {}),
+              ...(patch.timeZone !== undefined ? { timeZone: patch.timeZone } : {}),
+              location: {
+                formattedAddress,
+                city: nextCity || null,
+                state: nextState || null,
+                country: state.wedding.location.country || "India",
+              },
+            }),
+          }
+        );
+
+        if (!res.ok) return { ok: false, error: res.error };
+
+        const updated = res.data.wedding;
+        setState((prev) => ({
+          ...prev,
+          wedding: {
+            ...prev.wedding,
+            brideName: updated.brideName,
+            groomName: updated.groomName,
+            title: updated.title,
+            description: updated.description,
+            weddingDate: updated.weddingDate,
+            timeZone: updated.timeZone,
+            coverLabel: `${updated.groomName} & ${updated.brideName}`,
+            location: {
+              formattedAddress: updated.location.formattedAddress,
+              city: updated.location.city,
+              state: updated.location.state,
+              country: updated.location.country || "India",
+            },
+          },
+        }));
+        return { ok: true };
+      }
+
       setState((prev) => {
         const nextCity = patch.city ?? prev.wedding.location.city;
         const nextState = patch.state ?? prev.wedding.location.state;
@@ -562,18 +648,52 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
           },
         };
       });
+      return { ok: true };
     },
-    []
+    [authUser, state.wedding.location]
   );
 
   const updateWebsiteSettings = useCallback(
-    (patch: {
+    async (patch: {
       slug?: string;
       theme?: WebsiteThemeId;
       isPublished?: boolean;
       welcomeMessage?: string;
       showGallery?: boolean;
-    }): ActionResult => {
+    }): Promise<ActionResult> => {
+      if (authUser) {
+        const res = await apiRequest<{
+          website: {
+            slug: string;
+            theme: WebsiteThemeId;
+            isPublished: boolean;
+            welcomeMessage: string;
+            showGallery: boolean;
+          };
+        }>("/api/weddings/current/website", {
+          method: "PATCH",
+          body: JSON.stringify({
+            ...(patch.theme !== undefined ? { theme: patch.theme } : {}),
+            ...(patch.isPublished !== undefined ? { isPublished: patch.isPublished } : {}),
+            ...(patch.welcomeMessage !== undefined
+              ? { welcomeMessage: patch.welcomeMessage || null }
+              : {}),
+            ...(patch.showGallery !== undefined ? { showGallery: patch.showGallery } : {}),
+          }),
+        });
+
+        if (!res.ok) return { ok: false, error: res.error };
+
+        setState((prev) => ({
+          ...prev,
+          wedding: {
+            ...prev.wedding,
+            website: res.data.website,
+          },
+        }));
+        return { ok: true };
+      }
+
       let nextSlug: string | undefined;
       if (patch.slug !== undefined) {
         const normalized = slugifyWebsiteSlug(patch.slug);
@@ -599,11 +719,34 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       }));
       return { ok: true };
     },
-    []
+    [authUser]
   );
 
   const updateGallerySettings = useCallback(
-    (patch: { isEnabled?: boolean; guestUploadEnabled?: boolean }) => {
+    async (patch: { isEnabled?: boolean; guestUploadEnabled?: boolean }): Promise<ActionResult> => {
+      if (authUser) {
+        const res = await apiRequest<{
+          gallery: { isEnabled: boolean; guestUploadEnabled: boolean };
+        }>("/api/weddings/current/gallery", {
+          method: "PATCH",
+          body: JSON.stringify(patch),
+        });
+
+        if (!res.ok) return { ok: false, error: res.error };
+
+        setState((prev) => ({
+          ...prev,
+          wedding: {
+            ...prev.wedding,
+            gallery: {
+              ...prev.wedding.gallery,
+              ...res.data.gallery,
+            },
+          },
+        }));
+        return { ok: true };
+      }
+
       setState((prev) => ({
         ...prev,
         wedding: {
@@ -614,39 +757,66 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
           },
         },
       }));
+      return { ok: true };
     },
-    []
+    [authUser]
   );
 
-  const updateLivestream = useCallback((youtubeUrl: string | null): ActionResult => {
-    if (!youtubeUrl || !youtubeUrl.trim()) {
+  const updateLivestream = useCallback(
+    async (youtubeUrl: string | null): Promise<ActionResult> => {
+      const normalizedUrl = youtubeUrl?.trim() || null;
+      if (normalizedUrl && !parseYouTubeVideoId(normalizedUrl)) {
+        return {
+          ok: false,
+          error:
+            "Enter a valid YouTube Live URL (youtube.com/watch?v=..., youtu.be/..., or /live/...).",
+        };
+      }
+
+      if (authUser) {
+        const res = await apiRequest<{ youtubeUrl: string | null; videoId: string | null }>(
+          "/api/weddings/current/livestream",
+          {
+            method: "PATCH",
+            body: JSON.stringify({ youtubeUrl: normalizedUrl }),
+          }
+        );
+
+        if (!res.ok) return { ok: false, error: res.error };
+
+        setState((prev) => ({
+          ...prev,
+          wedding: {
+            ...prev.wedding,
+            livestream: res.data,
+          },
+        }));
+        return { ok: true };
+      }
+
+      if (!normalizedUrl) {
+        setState((prev) => ({
+          ...prev,
+          wedding: {
+            ...prev.wedding,
+            livestream: { youtubeUrl: null, videoId: null },
+          },
+        }));
+        return { ok: true };
+      }
+
+      const videoId = parseYouTubeVideoId(normalizedUrl);
       setState((prev) => ({
         ...prev,
         wedding: {
           ...prev.wedding,
-          livestream: { youtubeUrl: null, videoId: null },
+          livestream: { youtubeUrl: normalizedUrl, videoId },
         },
       }));
       return { ok: true };
-    }
-
-    const videoId = parseYouTubeVideoId(youtubeUrl);
-    if (!videoId) {
-      return {
-        ok: false,
-        error: "Enter a valid YouTube Live URL (youtube.com/watch?v=..., youtu.be/..., or /live/...).",
-      };
-    }
-
-    setState((prev) => ({
-      ...prev,
-      wedding: {
-        ...prev.wedding,
-        livestream: { youtubeUrl: youtubeUrl.trim(), videoId },
-      },
-    }));
-    return { ok: true };
-  }, []);
+    },
+    [authUser]
+  );
 
   const inviteMember = useCallback(
     (email: string, role: MemberRole): ActionResult => {
@@ -763,7 +933,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   );
 
   const addEvent = useCallback(
-    (input: {
+    async (input: {
       name: string;
       type: EventType;
       startsAt: string;
@@ -774,7 +944,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       description: string;
       dressCode: string;
       coverDataUrl?: string | null;
-    }): ActionResult => {
+    }): Promise<ActionResult> => {
       if (!input.name.trim()) {
         return { ok: false, error: "Event name is required." };
       }
@@ -782,9 +952,39 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         return { ok: false, error: "End time must be after start time." };
       }
 
+      if (authUser) {
+        const res = await apiRequest<{ event: WeddingEvent }>("/api/events", {
+          method: "POST",
+          body: JSON.stringify({
+            name: input.name.trim(),
+            type: input.type,
+            startsAt: input.startsAt,
+            endsAt: input.endsAt,
+            venueName: input.venueName.trim() || null,
+            address: input.address.trim() || null,
+            mapUrl: input.mapUrl?.trim() || null,
+            description: input.description.trim() || null,
+            dressCode: input.dressCode.trim() || null,
+          }),
+        });
+
+        if (!res.ok) return { ok: false, error: res.error };
+
+        setState((prev) => ({
+          ...prev,
+          events: sortEventsChronologically([...prev.events, res.data.event]),
+        }));
+        return { ok: true };
+      }
+
+      if (input.mapUrl?.trim() && !isSafeHttpUrl(input.mapUrl)) {
+        return { ok: false, error: "Map link must start with http:// or https://." };
+      }
+
       const newEvent: WeddingEvent = {
         id: createId("evt"),
         ...input,
+        mapUrl: input.mapUrl?.trim() || null,
         name: input.name.trim(),
         coverDataUrl: input.coverDataUrl ?? null,
       };
@@ -795,29 +995,14 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       }));
       return { ok: true };
     },
-    []
-  );
-
-  const seedOnboardingEvents = useCallback(
-    (weddingId: string, eventsInput: Array<Omit<WeddingEvent, "id">>) => {
-      if (!weddingId || eventsInput.length === 0) return;
-      const builtEvents: WeddingEvent[] = sortEventsChronologically(
-        eventsInput.map((input) => ({
-          id: createId("evt"),
-          ...input,
-          name: input.name.trim(),
-          coverDataUrl: input.coverDataUrl ?? null,
-        }))
-      );
-      setState((prev) =>
-        prev.wedding.id === weddingId ? { ...prev, events: builtEvents } : prev
-      );
-    },
-    []
+    [authUser]
   );
 
   const updateEvent = useCallback(
-    (eventId: string, patch: Partial<Omit<WeddingEvent, "id">>): ActionResult => {
+    async (
+      eventId: string,
+      patch: Partial<Omit<WeddingEvent, "id">>
+    ): Promise<ActionResult> => {
       const current = state.events.find((e) => e.id === eventId);
       if (!current) return { ok: false, error: "Event not found." };
 
@@ -825,6 +1010,43 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       const mergedEndsAt = patch.endsAt !== undefined ? patch.endsAt : current.endsAt;
       if (mergedEndsAt && new Date(mergedEndsAt) <= new Date(mergedStartsAt)) {
         return { ok: false, error: "End time must be after start time." };
+      }
+
+      if (authUser) {
+        const res = await apiRequest<{ event: WeddingEvent }>(`/api/events/${eventId}`, {
+          method: "PATCH",
+          body: JSON.stringify({
+            ...(patch.name !== undefined ? { name: patch.name } : {}),
+            ...(patch.type !== undefined ? { type: patch.type } : {}),
+            ...(patch.startsAt !== undefined ? { startsAt: patch.startsAt } : {}),
+            ...(patch.endsAt !== undefined ? { endsAt: patch.endsAt } : {}),
+            ...(patch.venueName !== undefined
+              ? { venueName: patch.venueName || null }
+              : {}),
+            ...(patch.address !== undefined ? { address: patch.address || null } : {}),
+            ...(patch.mapUrl !== undefined ? { mapUrl: patch.mapUrl || null } : {}),
+            ...(patch.description !== undefined
+              ? { description: patch.description || null }
+              : {}),
+            ...(patch.dressCode !== undefined
+              ? { dressCode: patch.dressCode || null }
+              : {}),
+          }),
+        });
+
+        if (!res.ok) return { ok: false, error: res.error };
+
+        setState((prev) => ({
+          ...prev,
+          events: sortEventsChronologically(
+            prev.events.map((ev) => (ev.id === eventId ? res.data.event : ev))
+          ),
+        }));
+        return { ok: true };
+      }
+
+      if (patch.mapUrl && !isSafeHttpUrl(patch.mapUrl)) {
+        return { ok: false, error: "Map link must start with http:// or https://." };
       }
 
       setState((prev) => ({
@@ -835,7 +1057,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       }));
       return { ok: true };
     },
-    [state.events]
+    [authUser, state.events]
   );
 
   const getEventDeleteImpact = useCallback(
@@ -849,25 +1071,64 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     [state.guests, state.tasks, state.expenses, state.photos, state.vendors]
   );
 
-  const deleteEvent = useCallback((eventId: string) => {
-    setState((prev) => ({
-      ...prev,
-      events: prev.events.filter((ev) => ev.id !== eventId),
-      guests: prev.guests.map((g) => ({
-        ...g,
-        invitedEventIds: g.invitedEventIds.filter((id) => id !== eventId),
-      })),
-      vendors: prev.vendors.map((v) => ({
-        ...v,
-        eventIds: v.eventIds.filter((id) => id !== eventId),
-      })),
-      tasks: prev.tasks.map((t) => (t.eventId === eventId ? { ...t, eventId: null } : t)),
-      expenses: prev.expenses.map((ex) => (ex.eventId === eventId ? { ...ex, eventId: null } : ex)),
-      photos: prev.photos.map((p) =>
-        p.albumEventId === eventId ? { ...p, albumEventId: null } : p
-      ),
-    }));
-  }, []);
+  const fetchEventDeleteImpact = useCallback(
+    async (eventId: string): Promise<EventDeleteImpact> => {
+      const localImpact = getEventDeleteImpact(eventId);
+      if (!authUser) return localImpact;
+
+      const res = await apiRequest<EventDeleteImpact>(
+        `/api/events/${eventId}/delete-impact`
+      );
+      if (!res.ok) {
+        throw new Error(res.error);
+      }
+
+      return {
+        invitedGuestsCount: Math.max(
+          res.data.invitedGuestsCount,
+          localImpact.invitedGuestsCount
+        ),
+        tasksCount: Math.max(res.data.tasksCount, localImpact.tasksCount),
+        expensesCount: Math.max(res.data.expensesCount, localImpact.expensesCount),
+        photosCount: Math.max(res.data.photosCount, localImpact.photosCount),
+        vendorsCount: Math.max(res.data.vendorsCount, localImpact.vendorsCount),
+      };
+    },
+    [authUser, getEventDeleteImpact]
+  );
+
+  const deleteEvent = useCallback(
+    async (eventId: string): Promise<ActionResult> => {
+      if (authUser) {
+        const res = await apiRequest<{ deleted: boolean }>(`/api/events/${eventId}`, {
+          method: "DELETE",
+        });
+        if (!res.ok) return { ok: false, error: res.error };
+      }
+
+      setState((prev) => ({
+        ...prev,
+        events: prev.events.filter((ev) => ev.id !== eventId),
+        guests: prev.guests.map((g) => ({
+          ...g,
+          invitedEventIds: g.invitedEventIds.filter((id) => id !== eventId),
+        })),
+        vendors: prev.vendors.map((v) => ({
+          ...v,
+          eventIds: v.eventIds.filter((id) => id !== eventId),
+        })),
+        tasks: prev.tasks.map((t) => (t.eventId === eventId ? { ...t, eventId: null } : t)),
+        expenses: prev.expenses.map((ex) =>
+          ex.eventId === eventId ? { ...ex, eventId: null } : ex
+        ),
+        photos: prev.photos.map((p) =>
+          p.albumEventId === eventId ? { ...p, albumEventId: null } : p
+        ),
+      }));
+      return { ok: true };
+    },
+    [authUser]
+  );
 
   const addTask = useCallback(
     (input: {
@@ -1511,9 +1772,9 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       updateMemberRole,
       removeMember,
       addEvent,
-      seedOnboardingEvents,
       updateEvent,
       getEventDeleteImpact,
+      fetchEventDeleteImpact,
       deleteEvent,
       addTask,
       updateTask,
@@ -1559,9 +1820,9 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       updateMemberRole,
       removeMember,
       addEvent,
-      seedOnboardingEvents,
       updateEvent,
       getEventDeleteImpact,
+      fetchEventDeleteImpact,
       deleteEvent,
       addTask,
       updateTask,

@@ -27,6 +27,7 @@ export default function SettingsPage() {
   const {
     state,
     activeMember,
+    isAuthenticated,
     updateWeddingDetails,
     inviteMember,
     revokeMemberInvite,
@@ -50,7 +51,9 @@ export default function SettingsPage() {
     coverDataUrl: wedding.coverDataUrl,
   });
   const [coverError, setCoverError] = useState<string | null>(null);
+  const [detailsError, setDetailsError] = useState<string | null>(null);
   const [detailsSaved, setDetailsSaved] = useState(false);
+  const [savingDetails, setSavingDetails] = useState(false);
 
   useEffect(() => {
     setDetails({
@@ -87,22 +90,31 @@ export default function SettingsPage() {
     text: string;
   } | null>(null);
 
-  const handleSaveDetails = (e: React.FormEvent) => {
+  const handleSaveDetails = async (e: React.FormEvent) => {
     e.preventDefault();
-    updateWeddingDetails({
+    if (savingDetails) return;
+    setDetailsError(null);
+    setSavingDetails(true);
+    const res = await updateWeddingDetails({
       brideName: details.brideName.trim() || wedding.brideName,
       groomName: details.groomName.trim() || wedding.groomName,
       title: details.title.trim() || `${details.groomName} & ${details.brideName}`,
       weddingDate: details.weddingDate || wedding.weddingDate,
       timeZone: details.timeZone,
-      city: details.city.trim() || wedding.location.city,
-      state: details.state.trim() || wedding.location.state,
+      city: details.city.trim(),
+      state: details.state.trim(),
       formattedAddress:
         details.formattedAddress.trim() ||
-        [details.city.trim(), details.state.trim()].filter(Boolean).join(", "),
+        [details.city.trim(), details.state.trim()].filter(Boolean).join(", ") ||
+        wedding.location.formattedAddress,
       description: details.description.trim(),
       coverDataUrl: details.coverDataUrl,
     });
+    setSavingDetails(false);
+    if (!res.ok) {
+      setDetailsError(res.error ?? "Unable to save wedding profile.");
+      return;
+    }
     setDetailsSaved(true);
     window.setTimeout(() => setDetailsSaved(false), 2500);
   };
@@ -311,41 +323,49 @@ export default function SettingsPage() {
           <span className="block text-xs font-semibold text-[#18181B]">
             Wedding Cover Photo (shown on public website)
           </span>
-          <div className="flex flex-wrap items-center gap-3">
-            <label className="min-h-[40px] inline-flex items-center gap-2 rounded-full border border-[#D8CEC2] bg-[#FAF8F5] hover:bg-[#F3EFE8] px-4 text-xs font-medium text-[#18181B] cursor-pointer">
-              <ImagePlus className="w-4 h-4 text-[#7C2D36]" />
-              {details.coverDataUrl ? "Replace Cover Photo" : "Upload Cover Photo"}
-              <input
-                type="file"
-                accept="image/jpeg,image/png,image/heic,image/heif,image/webp"
-                onChange={handleCoverUpload}
-                className="sr-only"
-              />
-            </label>
-            {details.coverDataUrl && (
-              <button
-                type="button"
-                onClick={() => setDetails((d) => ({ ...d, coverDataUrl: null }))}
-                className="min-h-[40px] inline-flex items-center gap-1.5 rounded-full border border-[#E7E2DA] bg-white hover:bg-red-50 px-3.5 text-xs font-medium text-[#991B1B] cursor-pointer"
-              >
-                <X className="w-3.5 h-3.5" />
-                Remove Cover
-              </button>
-            )}
-          </div>
-          {coverError && (
-            <p role="alert" className="text-xs font-medium text-[#991B1B]">
-              {coverError}
+          {isAuthenticated ? (
+            <p className="text-xs text-[#57534E] rounded-xl border border-[#E7E2DA] bg-[#FAF8F5] px-3.5 py-2.5">
+              Cloud cover photo uploads arrive in Phase 2 (Cloudflare R2).
             </p>
-          )}
-          {details.coverDataUrl && (
-            <div className="mt-2 overflow-hidden rounded-xl border border-[#E7E2DA] max-w-md aspect-[16/9]">
-              <img
-                src={details.coverDataUrl}
-                alt={`${details.title} wedding cover preview`}
-                className="w-full h-full object-cover"
-              />
-            </div>
+          ) : (
+            <>
+              <div className="flex flex-wrap items-center gap-3">
+                <label className="min-h-[40px] inline-flex items-center gap-2 rounded-full border border-[#D8CEC2] bg-[#FAF8F5] hover:bg-[#F3EFE8] px-4 text-xs font-medium text-[#18181B] cursor-pointer">
+                  <ImagePlus className="w-4 h-4 text-[#7C2D36]" />
+                  {details.coverDataUrl ? "Replace Cover Photo" : "Upload Cover Photo"}
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/heic,image/heif,image/webp"
+                    onChange={handleCoverUpload}
+                    className="sr-only"
+                  />
+                </label>
+                {details.coverDataUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setDetails((d) => ({ ...d, coverDataUrl: null }))}
+                    className="min-h-[40px] inline-flex items-center gap-1.5 rounded-full border border-[#E7E2DA] bg-white hover:bg-red-50 px-3.5 text-xs font-medium text-[#991B1B] cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                    Remove Cover
+                  </button>
+                )}
+              </div>
+              {coverError && (
+                <p role="alert" className="text-xs font-medium text-[#991B1B]">
+                  {coverError}
+                </p>
+              )}
+              {details.coverDataUrl && (
+                <div className="mt-2 overflow-hidden rounded-xl border border-[#E7E2DA] max-w-md aspect-[16/9]">
+                  <img
+                    src={details.coverDataUrl}
+                    alt={`${details.title} wedding cover preview`}
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+              )}
+            </>
           )}
         </div>
 
@@ -362,12 +382,19 @@ export default function SettingsPage() {
           />
         </div>
 
+        {detailsError && (
+          <p role="alert" className="text-xs font-medium text-[#991B1B]">
+            {detailsError}
+          </p>
+        )}
+
         <div className="flex justify-end">
           <button
             type="submit"
-            className="min-h-[44px] rounded-full bg-[#7C2D36] hover:bg-[#63222A] px-6 text-sm font-medium text-[#FAF8F5] cursor-pointer"
+            disabled={savingDetails}
+            className="min-h-[44px] rounded-full bg-[#7C2D36] hover:bg-[#63222A] disabled:opacity-60 px-6 text-sm font-medium text-[#FAF8F5] cursor-pointer"
           >
-            Save Wedding Profile
+            {savingDetails ? "Saving..." : "Save Wedding Profile"}
           </button>
         </div>
       </form>

@@ -166,7 +166,7 @@ interface ApiEnvelope<T = unknown> {
 export function WeddingOnboarding({ mode, user = null }: WeddingOnboardingProps) {
   const router = useRouter();
   const reduceMotion = useReducedMotion();
-  const { refreshAuth, logout, seedOnboardingEvents } = useWorkspace();
+  const { refreshAuth, logout } = useWorkspace();
 
   const [sessionUser, setSessionUser] = useState<OnboardingUser | null>(user);
 
@@ -381,6 +381,7 @@ export function WeddingOnboarding({ mode, user = null }: WeddingOnboardingProps)
         : `${city.trim()}, India`;
       const resolvedTitle = title.trim() || `${groomName.trim()} & ${brideName.trim()}`;
       const cleanWelcome = welcomeMessage.trim();
+      const starterEvents = buildStarterEvents(formattedAddress, city.trim(), resolvedTitle);
 
       const weddingRes = await fetch("/api/weddings", {
         method: "POST",
@@ -400,24 +401,13 @@ export function WeddingOnboarding({ mode, user = null }: WeddingOnboardingProps)
           websiteTheme: themeId,
           welcomeMessage: cleanWelcome || null,
           isPublished,
+          starterEvents,
         }),
       });
 
       const weddingPayload = (await weddingRes.json().catch(() => null)) as ApiEnvelope<{
         wedding: {
           id: string;
-          title: string;
-          location: {
-            formattedAddress: string;
-            city: string | null;
-          };
-          website: {
-            slug: string;
-            theme: WebsiteThemeId;
-            isPublished: boolean;
-            welcomeMessage?: string | null;
-            showGallery: boolean;
-          };
         };
       }> | null;
 
@@ -431,13 +421,6 @@ export function WeddingOnboarding({ mode, user = null }: WeddingOnboardingProps)
       }
 
       await refreshAuth();
-      const createdWedding = weddingPayload.data.wedding;
-      const starterEvents = buildStarterEvents(
-        createdWedding.location.formattedAddress,
-        createdWedding.location.city ?? city.trim(),
-        createdWedding.title
-      );
-      seedOnboardingEvents(createdWedding.id, starterEvents);
 
       router.push("/dashboard");
       router.refresh();

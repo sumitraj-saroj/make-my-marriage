@@ -8,7 +8,7 @@ export async function POST(request: NextRequest) {
   try {
     assertSameOrigin(request);
     const ctx = await requireUser();
-    const input = await parseJsonBody(request, createWeddingSchema);
+    const input = await parseJsonBody(request, createWeddingSchema, 32768);
     const data = await createWeddingForUser({
       userId: ctx.user.id,
       hasExistingMembership: Boolean(ctx.membership),

@@ -55,7 +55,7 @@ interface JharokhaHeaderArchProps {
 
 export function JharokhaHeaderArch({
   strokeColor = "#B8863B",
-  className = "w-28 h-12",
+  className = "w-28 h-12 mx-auto",
 }: JharokhaHeaderArchProps) {
   return (
     <svg

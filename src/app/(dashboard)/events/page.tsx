@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   Calendar,
@@ -18,6 +18,7 @@ import { useWorkspace } from "@/lib/workspace/store";
 import {
   formatEventDateLabel,
   formatEventTimeLabel,
+  isSafeHttpUrl,
   readImageFileAsDataUrl,
   sortEventsChronologically,
   toLocalDateInputValue,
@@ -63,7 +64,7 @@ function makeEmptyForm(defaultDate: string): EventFormState {
 }
 
 export default function EventsPage() {
-  const { state, addEvent, updateEvent, getEventDeleteImpact, deleteEvent } = useWorkspace();
+  const { state, isAuthenticated, addEvent, updateEvent, getEventDeleteImpact, fetchEventDeleteImpact, deleteEvent } = useWorkspace();
   const timeZone = state.wedding.timeZone;
 
   const sortedEvents = useMemo(
@@ -86,7 +87,15 @@ export default function EventsPage() {
     makeEmptyForm(state.wedding.weddingDate)
   );
   const [formError, setFormError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [remoteDeleteImpact, setRemoteDeleteImpact] = useState<Awaited<
+    ReturnType<typeof fetchEventDeleteImpact>
+  > | null>(null);
+  const [loadingDeleteImpact, setLoadingDeleteImpact] = useState(false);
+  const [deleteImpactError, setDeleteImpactError] = useState<string | null>(null);
 
   const openCreateForm = (presetType?: EventType) => {
     const base = makeEmptyForm(state.wedding.weddingDate);
@@ -135,7 +144,7 @@ export default function EventsPage() {
     setForm((f) => ({ ...f, coverDataUrl: result.dataUrl }));
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
 
@@ -171,17 +180,22 @@ export default function EventsPage() {
       coverDataUrl: form.coverDataUrl,
     };
 
-    const result = editingId
-      ? updateEvent(editingId, payload)
-      : addEvent(payload);
+    setSaving(true);
+    try {
+      const result = editingId
+        ? await updateEvent(editingId, payload)
+        : await addEvent(payload);
 
-    if (!result.ok) {
-      setFormError(result.error ?? "Unable to save event.");
-      return;
+      if (!result.ok) {
+        setFormError(result.error ?? "Unable to save event.");
+        return;
+      }
+
+      setIsFormOpen(false);
+      setEditingId(null);
+    } finally {
+      setSaving(false);
     }
-
-    setIsFormOpen(false);
-    setEditingId(null);
   };
 
   const deleteTarget = useMemo(
@@ -189,10 +203,52 @@ export default function EventsPage() {
     [state.events, confirmDeleteId]
   );
 
-  const deleteImpact = useMemo(
+  const syncDeleteImpact = useMemo(
     () => (confirmDeleteId ? getEventDeleteImpact(confirmDeleteId) : null),
     [confirmDeleteId, getEventDeleteImpact]
   );
+
+  useEffect(() => {
+    if (!confirmDeleteId || !isAuthenticated) {
+      setRemoteDeleteImpact(null);
+      setDeleteError(null);
+      setDeleteImpactError(null);
+      setLoadingDeleteImpact(false);
+      return;
+    }
+
+    let cancelled = false;
+    setLoadingDeleteImpact(true);
+    setDeleteError(null);
+    setDeleteImpactError(null);
+    void fetchEventDeleteImpact(confirmDeleteId)
+      .then((impact) => {
+        if (!cancelled) {
+          setRemoteDeleteImpact(impact);
+        }
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setRemoteDeleteImpact(null);
+          setDeleteImpactError(
+            err instanceof Error ? err.message : "Unable to load delete impact counts."
+          );
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoadingDeleteImpact(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [confirmDeleteId, isAuthenticated, fetchEventDeleteImpact]);
+
+  const deleteImpact = isAuthenticated
+    ? remoteDeleteImpact ?? syncDeleteImpact
+    : syncDeleteImpact;
 
   return (
     <div className="space-y-6">
@@ -365,7 +421,7 @@ export default function EventsPage() {
                     <span>·</span>
                     <span>{linkedTasks} tasks</span>
                   </div>
-                  {ev.mapUrl && (
+                  {isSafeHttpUrl(ev.mapUrl) && (
                     <a
                       href={ev.mapUrl}
                       target="_blank"
@@ -572,36 +628,45 @@ export default function EventsPage() {
                 <span className="block text-xs font-semibold text-[#18181B]">
                   Cover Image (optional)
                 </span>
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <label className="min-h-[38px] inline-flex items-center gap-2 rounded-full border border-[#D8CEC2] bg-[#FAF8F5] hover:bg-[#F3EFE8] px-3.5 text-xs font-medium text-[#18181B] cursor-pointer">
-                    <ImagePlus className="w-3.5 h-3.5 text-[#7C2D36]" />
-                    {form.coverDataUrl ? "Replace Cover Image" : "Upload Cover Image"}
-                    <input
-                      type="file"
-                      accept="image/jpeg,image/png,image/heic,image/heif,image/webp"
-                      onChange={handleCoverUpload}
-                      className="sr-only"
-                    />
-                  </label>
-                  {form.coverDataUrl && (
-                    <button
-                      type="button"
-                      onClick={() => setForm((f) => ({ ...f, coverDataUrl: null }))}
-                      className="min-h-[38px] inline-flex items-center gap-1 rounded-full border border-[#E7E2DA] bg-white hover:bg-red-50 px-3 text-xs font-medium text-[#991B1B] cursor-pointer"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                      Remove
-                    </button>
-                  )}
-                </div>
-                {form.coverDataUrl && (
-                  <div className="overflow-hidden rounded-xl border border-[#E7E2DA] max-w-xs aspect-[16/8]">
-                    <img
-                      src={form.coverDataUrl}
-                      alt="Event cover preview"
-                      className="w-full h-full object-cover"
-                    />
-                  </div>
+                {isAuthenticated ? (
+                  <p className="rounded-xl border border-[#E7E2DA] bg-[#FAF8F5] px-3.5 py-2.5 text-xs text-[#57534E]">
+                    Cloud cover uploads arrive in Phase 2 (Cloudflare R2).
+                  </p>
+                ) : (
+                  <>
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <label className="min-h-[38px] inline-flex items-center gap-2 rounded-full border border-[#D8CEC2] bg-[#FAF8F5] hover:bg-[#F3EFE8] px-3.5 text-xs font-medium text-[#18181B] cursor-pointer">
+                        <ImagePlus className="w-3.5 h-3.5 text-[#7C2D36]" />
+                        {form.coverDataUrl ? "Replace Cover Image" : "Upload Cover Image"}
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png,image/heic,image/heif,image/webp"
+                          onChange={handleCoverUpload}
+                          className="sr-only"
+                        />
+                      </label>
+                      {form.coverDataUrl && (
+                        <button
+                          type="button"
+                          onClick={() => setForm((f) => ({ ...f, coverDataUrl: null }))}
+                          className="min-h-[38px] inline-flex items-center gap-1 rounded-full border border-[#E7E2DA] bg-white hover:bg-red-50 px-3 text-xs font-medium text-[#991B1B] cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                          Remove
+                        </button>
+                      )}
+                    </div>
+                    {form.coverDataUrl && (
+                      <div className="overflow-hidden rounded-xl border border-[#E7E2DA] max-w-xs aspect-[16/8]">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={form.coverDataUrl}
+                          alt="Event cover preview"
+                          className="w-full h-full object-cover"
+                        />
+                      </div>
+                    )}
+                  </>
                 )}
               </div>
 
@@ -621,9 +686,14 @@ export default function EventsPage() {
                 </button>
                 <button
                   type="submit"
-                  className="min-h-[44px] rounded-full bg-[#7C2D36] hover:bg-[#63222A] px-6 text-sm font-medium text-[#FAF8F5] cursor-pointer"
+                  disabled={saving}
+                  className="min-h-[44px] rounded-full bg-[#7C2D36] hover:bg-[#63222A] px-6 text-sm font-medium text-[#FAF8F5] disabled:opacity-60 cursor-pointer"
                 >
-                  {editingId ? "Save Changes" : "Save Event"}
+                  {saving
+                    ? "Saving..."
+                    : editingId
+                    ? "Save Changes"
+                    : "Save Event"}
                 </button>
               </div>
             </form>
@@ -662,23 +732,54 @@ export default function EventsPage() {
               <li>• {deleteImpact.vendorsCount} vendor(s) will unlink from this ceremony</li>
             </ul>
 
+            {loadingDeleteImpact && (
+              <p className="mt-3 text-xs text-[#57534E]">
+                Checking linked tasks, guests, expenses, vendors, and photos...
+              </p>
+            )}
+
+            {(deleteImpactError || deleteError) && (
+              <p
+                role="alert"
+                className="mt-3 rounded-xl border border-[#7C2D36]/30 bg-[#7C2D36]/5 px-3 py-2 text-xs text-[#7C2D36]"
+              >
+                {deleteError ?? deleteImpactError}
+              </p>
+            )}
+
             <div className="mt-5 flex items-center justify-end gap-2.5">
               <button
                 type="button"
-                onClick={() => setConfirmDeleteId(null)}
-                className="min-h-[44px] rounded-full border border-[#D8CEC2] bg-white hover:bg-[#FAF8F5] px-5 text-sm font-medium text-[#18181B] cursor-pointer"
+                disabled={deleting}
+                onClick={() => {
+                  setConfirmDeleteId(null);
+                  setDeleteError(null);
+                  setDeleteImpactError(null);
+                }}
+                className="min-h-[44px] rounded-full border border-[#D8CEC2] bg-white hover:bg-[#FAF8F5] px-5 text-sm font-medium text-[#18181B] disabled:opacity-60 cursor-pointer"
               >
                 Keep Event
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  deleteEvent(deleteTarget.id);
-                  setConfirmDeleteId(null);
+                disabled={deleting || loadingDeleteImpact || Boolean(deleteImpactError)}
+                onClick={async () => {
+                  setDeleting(true);
+                  setDeleteError(null);
+                  try {
+                    const result = await deleteEvent(deleteTarget.id);
+                    if (!result.ok) {
+                      setDeleteError(result.error ?? "Unable to delete event.");
+                      return;
+                    }
+                    setConfirmDeleteId(null);
+                  } finally {
+                    setDeleting(false);
+                  }
                 }}
-                className="min-h-[44px] rounded-full bg-[#991B1B] hover:bg-[#7F1D1D] px-5 text-sm font-medium text-white cursor-pointer"
+                className="min-h-[44px] rounded-full bg-[#991B1B] hover:bg-[#7F1D1D] px-5 text-sm font-medium text-white disabled:opacity-60 cursor-pointer"
               >
-                Delete Event
+                {deleting ? "Deleting..." : "Delete Event"}
               </button>
             </div>
           </div>

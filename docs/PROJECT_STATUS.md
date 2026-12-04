@@ -7,7 +7,7 @@ Live progress tracker for **Make My Marriage** alongside the architecture docs i
 - **Product & Technical Design (`docs/`):** Complete
 - **Interactive Frontend Workspace & Public Guest Portal (`src/`):** Complete (client-side `localStorage` persistence seeded with Sumit & Princi demo wedding)
 - **Authentication, Sessions & Wedding Onboarding (`Phase 1A`):** Complete (MongoDB + Mongoose models, `scrypt` hashing, HTTP-only `mmm_session` cookies, `/onboarding`, `/signup`, `/login`, `/create-wedding`, `/forgot-password`, `/reset-password`)
-- **Remaining Domain CRUD APIs & External Services (`Phase 1B+`):** Staged next
+- **Workspace Domain APIs (`Phase 1B`):** In progress — **Slice 1 complete** (MongoDB persistence for Wedding Profile, Settings, Website Builder, Gallery/Livestream settings, Events CRUD with transactional cascade delete, and SSR Public Website `/w/[slug]`); Slices 2–4 (`Tasks`, `Guests`, `Expenses`, `Vendors`, `Members`) staged next
 
 ---
 
@@ -61,10 +61,21 @@ Live progress tracker for **Make My Marriage** alongside the architecture docs i
 - Added `GET /api/photos/share-info` for authenticated QR gallery link hydration (`src/app/api/photos/share-info/route.ts`), dynamic couple monogram initials (`formatCoupleInitials`) across public portals and QR standees, `noindex`/`no-store`/`no-referrer` headers on `/invite/*` and `/g/*`, cached authenticated workspace pre-hydration without persisting `shareToken` in `localStorage`, and demo-route fallbacks for `/w/[slug]`, `/invite/[token]`, and `/g/[token]`.
 - Verified live MongoDB Atlas connectivity, index sync, typecheck, production build, and full auth + wedding onboarding flows.
 
+### 9. Phase 1B Slice 1: Wedding Profile, Events CRUD & SSR Public Website
+- Added the remaining domain Mongoose schemas (`Event`, `Task`, `Guest`, `Expense`, `Vendor`, `MemberInvite`, `Photo`) and registered all 13 models in `scripts/sync-indexes.ts` (`npm run db:sync-indexes`), enabling real cross-collection delete-impact counts and transactional cascades from day one.
+- Created shared Zod validation schemas in `src/lib/validation/wedding.ts` and `src/lib/validation/events.ts`, updated `createWeddingSchema` in `src/lib/validation/auth.ts` to insert `starterEvents` atomically inside `POST /api/weddings`, and added `parseObjectIdParam` in `src/lib/api/response.ts`.
+- Implemented domain services (`src/modules/wedding/service.ts`, `src/modules/event/service.ts`, `src/modules/website/service.ts`) and thin Route Handlers for:
+  - Wedding & Dashboard: `GET/PATCH /api/weddings/current`, `PATCH /api/weddings/current/website`, `PATCH /api/weddings/current/gallery`, `PATCH /api/weddings/current/livestream`, and `GET /api/dashboard`.
+  - Events & Cascade Delete: `GET/POST /api/events`, `GET/PATCH/DELETE /api/events/[eventId]`, and `GET /api/events/[eventId]/delete-impact` (cleaning up `Guest.invitedEventIds`, `Vendor.eventIds`, `Task.eventId`, `Expense.eventId`, and `Photo.albumEventId` inside a MongoDB transaction).
+  - Public Website: `GET /api/public/website/[slug]` (returning `404` when unpublished) and SSR `/w/[slug]` (`src/app/(public)/w/[slug]/page.tsx` + `src/components/public/PublicWeddingWebsiteView.tsx`) with signed-in planner draft preview and `sumit-princi-14022027` demo fallback.
+- Migrated `WorkspaceProvider` (`src/lib/workspace/store.tsx`) so authenticated sessions hydrate and persist `wedding` and `events` 100% through `/api/*` with `Promise<ActionResult>` mutations and read-only locked `website.slug` post-creation, while preserving unauthenticated demo mode in `localStorage`.
+- Updated `WeddingOnboarding`, `/settings`, `/events`, `/website`, `/livestream`, and `/photos` to await MongoDB persistence, show server errors/saving states, render real delete-impact previews, and surface the Phase 2 Cloudflare R2 notice on authenticated cover uploads.
+- Verified with `npm run db:sync-indexes`, `npm run build`, `npm run typecheck`, and end-to-end headless browser QA across desktop (`1280x800`) and mobile (`375x812`) viewports.
+
 ---
 
 ## Staged Next Milestones
 
-- **Workspace Domain APIs (`Phase 1B`):** Implement `/api/events/*`, `/api/tasks/*`, `/api/guests/*`, `/api/expenses/*`, `/api/vendors/*`, `/api/members/*`, and `/api/public/*`, and migrate `useWorkspace()` mutations off `localStorage`.
+- **Remaining Domain APIs (`Phase 1B Slices 2–4`):** Implement `/api/tasks/*`, `/api/guests/*`, `/api/expenses/*`, `/api/vendors/*`, `/api/members/*`, and `/api/public/invite/[token]`, and migrate the remaining workspace tabs off `localStorage`.
 - **Cloudflare R2 & Email Delivery (`Phase 2`):** Add R2 presigned photo uploads (`MAX_PHOTO_SIZE_BYTES = 15 MB`) and Resend transactional emails for member invites, guest invitations, and reminders.
 - **Live Vendor Search & Verification (`Phase 3`):** Wire Google Places API proxy behind `/api/weddings/[id]/vendors/search`, add API/integration test coverage, and complete production deployment checks.

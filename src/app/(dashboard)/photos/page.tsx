@@ -602,10 +602,15 @@ export default function PhotosPage() {
               <input
                 type="checkbox"
                 checked={wedding.gallery.isEnabled}
-                onChange={(e) => {
-                  updateGallerySettings({ isEnabled: e.target.checked });
+                onChange={async (e) => {
+                  const checked = e.target.checked;
+                  const res = await updateGallerySettings({ isEnabled: checked });
+                  if (!res.ok) {
+                    setNotice(res.error ?? "Unable to update gallery setting.");
+                    return;
+                  }
                   setNotice(
-                    e.target.checked
+                    checked
                       ? "Shared wedding gallery enabled."
                       : "Shared wedding gallery disabled for guests."
                   );
@@ -626,10 +631,15 @@ export default function PhotosPage() {
               <input
                 type="checkbox"
                 checked={wedding.gallery.guestUploadEnabled}
-                onChange={(e) => {
-                  updateGallerySettings({ guestUploadEnabled: e.target.checked });
+                onChange={async (e) => {
+                  const checked = e.target.checked;
+                  const res = await updateGallerySettings({ guestUploadEnabled: checked });
+                  if (!res.ok) {
+                    setNotice(res.error ?? "Unable to update guest upload setting.");
+                    return;
+                  }
                   setNotice(
-                    e.target.checked
+                    checked
                       ? "Guest photo uploads enabled."
                       : "Guest uploads paused (view-only mode)."
                   );

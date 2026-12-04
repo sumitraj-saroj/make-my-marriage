@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import mongoose from "mongoose";
 import { z } from "zod";
 
 export type ApiErrorCode =
@@ -179,4 +180,15 @@ export function assertSameOrigin(request: NextRequest): void {
  */
 export function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
+}
+
+/**
+ * Validate and convert a 24-hex ObjectId route parameter before querying Mongoose.
+ */
+export function parseObjectIdParam(id: string, label = "ID"): mongoose.Types.ObjectId {
+  const trimmed = id.trim();
+  if (!/^[a-fA-F0-9]{24}$/.test(trimmed) || !mongoose.Types.ObjectId.isValid(trimmed)) {
+    throw new ApiError(400, "VALIDATION_ERROR", `Invalid ${label}.`);
+  }
+  return new mongoose.Types.ObjectId(trimmed);
 }

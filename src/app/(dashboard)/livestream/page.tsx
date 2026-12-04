@@ -13,6 +13,7 @@ export default function LivestreamPage() {
   const [urlInput, setUrlInput] = useState(wedding.livestream.youtubeUrl ?? "");
   const [error, setError] = useState<string | null>(null);
   const [savedText, setSavedText] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     setUrlInput(wedding.livestream.youtubeUrl ?? "");
@@ -20,13 +21,16 @@ export default function LivestreamPage() {
 
   const previewId = parseYouTubeVideoId(urlInput);
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving) return;
     setError(null);
     setSavedText(null);
+    setSaving(true);
 
     const trimmed = urlInput.trim();
-    const res = updateLivestream(trimmed || null);
+    const res = await updateLivestream(trimmed || null);
+    setSaving(false);
     if (!res.ok) {
       setError(res.error ?? "Please enter a valid YouTube link.");
       return;
@@ -39,10 +43,17 @@ export default function LivestreamPage() {
     );
   };
 
-  const handleClear = () => {
-    setUrlInput("");
+  const handleClear = async () => {
+    if (saving) return;
     setError(null);
-    updateLivestream(null);
+    setSaving(true);
+    const res = await updateLivestream(null);
+    setSaving(false);
+    if (!res.ok) {
+      setError(res.error ?? "Unable to remove livestream link.");
+      return;
+    }
+    setUrlInput("");
     setSavedText("Removed livestream link.");
   };
 
@@ -100,15 +111,17 @@ export default function LivestreamPage() {
             />
             <button
               type="submit"
-              className="min-h-[44px] rounded-full bg-[#7C2D36] hover:bg-[#63222A] px-6 text-sm font-medium text-[#FAF8F5] cursor-pointer shrink-0"
+              disabled={saving}
+              className="min-h-[44px] rounded-full bg-[#7C2D36] hover:bg-[#63222A] px-6 text-sm font-medium text-[#FAF8F5] disabled:opacity-60 cursor-pointer shrink-0"
             >
-              Save Livestream
+              {saving ? "Saving..." : "Save Livestream"}
             </button>
             {wedding.livestream.videoId && (
               <button
                 type="button"
+                disabled={saving}
                 onClick={handleClear}
-                className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-full border border-[#D8CEC2] bg-white hover:bg-red-50 px-4 text-xs font-medium text-[#991B1B] cursor-pointer shrink-0"
+                className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-full border border-[#D8CEC2] bg-white hover:bg-red-50 px-4 text-xs font-medium text-[#991B1B] disabled:opacity-60 cursor-pointer shrink-0"
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 Remove

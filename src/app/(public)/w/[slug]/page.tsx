@@ -7,28 +7,37 @@ import { Calendar, Clock, ExternalLink, Images, MapPin, Radio, Sparkles } from "
 import { useWorkspace } from "@/lib/workspace/store";
 import { getWeddingCountdown } from "@/lib/format/countdown";
 import {
+  formatCoupleInitials,
   formatEventDateLabel,
   formatEventTimeLabel,
   sortEventsChronologically,
 } from "@/lib/workspace/helpers";
+import { createInitialWorkspaceState } from "@/lib/workspace/seed";
 import { EVENT_TYPE_LABELS } from "@/lib/workspace/labels";
 import { JharokhaHeaderArch, JharokhaMonogram } from "@/components/landing/ArchMotif";
 
 export default function PublicWeddingWebsitePage() {
   const params = useParams<{ slug: string }>();
   const { state } = useWorkspace();
-  const { wedding, events, photos } = state;
+  const demoSeed = useMemo(() => createInitialWorkspaceState(), []);
+  const isLiveMatch = params.slug === state.wedding.website.slug;
+  const isDemoFallback = !isLiveMatch && params.slug === demoSeed.wedding.website.slug;
+
+  const wedding = isDemoFallback ? demoSeed.wedding : state.wedding;
+  const events = isDemoFallback ? demoSeed.events : state.events;
+  const photos = isDemoFallback ? demoSeed.photos : state.photos;
+  const coupleInitials = formatCoupleInitials(wedding.groomName, wedding.brideName);
 
   const sortedEvents = useMemo(
     () => sortEventsChronologically(events),
     [events]
   );
 
-  if (params.slug !== wedding.website.slug) {
+  if (!isLiveMatch && !isDemoFallback) {
     return (
       <main className="min-h-screen bg-[#FAF8F5] flex items-center justify-center p-6">
         <div className="max-w-md w-full rounded-2xl border border-[#E7E2DA] bg-white p-8 text-center space-y-4">
-          <JharokhaMonogram />
+          <JharokhaMonogram initials="M & M" />
           <h1 className="font-serif text-3xl font-medium text-[#18181B]">
             Wedding website not found
           </h1>
@@ -50,7 +59,7 @@ export default function PublicWeddingWebsitePage() {
     return (
       <main className="min-h-screen bg-[#FAF8F5] flex items-center justify-center p-6">
         <div className="max-w-md w-full rounded-2xl border border-[#E7E2DA] bg-white p-8 text-center space-y-4">
-          <JharokhaMonogram />
+          <JharokhaMonogram initials={coupleInitials} />
           <h1 className="font-serif text-3xl font-medium text-[#18181B]">
             {wedding.title}
           </h1>

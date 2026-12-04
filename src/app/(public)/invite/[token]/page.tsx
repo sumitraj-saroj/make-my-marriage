@@ -6,22 +6,46 @@ import { useParams } from "next/navigation";
 import { Calendar, CheckCircle2, ExternalLink, MapPin, Sparkles } from "lucide-react";
 import { useWorkspace } from "@/lib/workspace/store";
 import {
+  formatCoupleInitials,
   formatEventDateLabel,
   formatEventTimeLabel,
   sortEventsChronologically,
+  validateGuestRsvpInput,
 } from "@/lib/workspace/helpers";
+import { createInitialWorkspaceState } from "@/lib/workspace/seed";
 import { JharokhaMonogram } from "@/components/landing/ArchMotif";
 import type { RsvpStatus } from "@/types/wedding";
 
 export default function GuestPrivateInvitePage() {
   const params = useParams<{ token: string }>();
   const { state, markInviteOpened, submitGuestRsvp } = useWorkspace();
-  const { wedding, events, guests } = state;
+  const demoSeed = useMemo(() => createInitialWorkspaceState(), []);
 
-  const guest = useMemo(
-    () => guests.find((g) => g.inviteToken === params.token) ?? null,
-    [guests, params.token]
+  const liveGuest = useMemo(
+    () => state.guests.find((g) => g.inviteToken === params.token) ?? null,
+    [state.guests, params.token]
   );
+  const demoGuest = useMemo(
+    () => (liveGuest ? null : demoSeed.guests.find((g) => g.inviteToken === params.token) ?? null),
+    [liveGuest, demoSeed.guests, params.token]
+  );
+
+  const isDemoFallback = Boolean(demoGuest);
+  const [demoRsvpOverride, setDemoRsvpOverride] = useState<{
+    status: Exclude<RsvpStatus, "PENDING">;
+    attendingCount: number;
+    respondedAt: string;
+    updatedAt: string;
+  } | null>(null);
+
+  const wedding = isDemoFallback ? demoSeed.wedding : state.wedding;
+  const events = isDemoFallback ? demoSeed.events : state.events;
+  const baseGuest = liveGuest ?? demoGuest;
+  const guest =
+    baseGuest && isDemoFallback && demoRsvpOverride
+      ? { ...baseGuest, rsvp: demoRsvpOverride }
+      : baseGuest;
+  const coupleInitials = formatCoupleInitials(wedding.groomName, wedding.brideName);
 
   const invitedEvents = useMemo(() => {
     if (!guest) return [];
@@ -46,16 +70,16 @@ export default function GuestPrivateInvitePage() {
   }, [guest?.id, guest?.rsvp.status, guest?.rsvp.attendingCount]);
 
   useEffect(() => {
-    if (guest && !guest.invitation.openedAt) {
+    if (guest && !isDemoFallback && !guest.invitation.openedAt) {
       markInviteOpened(guest.inviteToken);
     }
-  }, [guest, markInviteOpened]);
+  }, [guest, isDemoFallback, markInviteOpened]);
 
   if (!guest) {
     return (
       <main className="min-h-screen bg-[#FAF8F5] flex items-center justify-center p-6">
         <div className="max-w-md w-full rounded-2xl border border-[#E7E2DA] bg-white p-8 text-center space-y-4">
-          <JharokhaMonogram />
+          <JharokhaMonogram initials="M & M" />
           <h1 className="font-serif text-3xl font-medium text-[#18181B]">
             Invitation link unavailable
           </h1>
@@ -78,6 +102,27 @@ export default function GuestPrivateInvitePage() {
     setRsvpError(null);
     setRsvpSaved(false);
 
+    if (isDemoFallback) {
+      const validationError = validateGuestRsvpInput(
+        choice,
+        choice === "NOT_ATTENDING" ? 0 : attendingCount,
+        guest.maxGuests
+      );
+      if (validationError) {
+        setRsvpError(validationError);
+        return;
+      }
+      const now = new Date().toISOString();
+      setDemoRsvpOverride({
+        status: choice,
+        attendingCount: choice === "ATTENDING" ? attendingCount : 0,
+        respondedAt: guest.rsvp.respondedAt ?? now,
+        updatedAt: now,
+      });
+      setRsvpSaved(true);
+      return;
+    }
+
     const res = submitGuestRsvp(
       guest.inviteToken,
       choice,
@@ -97,7 +142,7 @@ export default function GuestPrivateInvitePage() {
         {/* Invitation Header Card */}
         <section className="rounded-2xl border border-[#B8863B]/45 bg-white p-7 sm:p-10 text-center space-y-4 shadow-xs">
           <div className="flex justify-center">
-            <JharokhaMonogram />
+            <JharokhaMonogram initials={coupleInitials} />
           </div>
           <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#7C2D36]">
             Personal Wedding Invitation

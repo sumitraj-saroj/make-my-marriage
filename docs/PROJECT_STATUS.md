@@ -6,7 +6,7 @@ Live progress tracker for **Make My Marriage** alongside the architecture docs i
 
 - **Product & Technical Design (`docs/`):** Complete
 - **Interactive Frontend Workspace & Public Guest Portal (`src/`):** Complete (client-side `localStorage` persistence seeded with Sumit & Princi demo wedding)
-- **Authentication, Sessions & Wedding Onboarding (`Phase 1A`):** Complete (MongoDB + Mongoose models, `scrypt` hashing, HTTP-only `mmm_session` cookies, `/signup`, `/login`, `/create-wedding`, `/forgot-password`, `/reset-password`)
+- **Authentication, Sessions & Wedding Onboarding (`Phase 1A`):** Complete (MongoDB + Mongoose models, `scrypt` hashing, HTTP-only `mmm_session` cookies, `/onboarding`, `/signup`, `/login`, `/create-wedding`, `/forgot-password`, `/reset-password`)
 - **Remaining Domain CRUD APIs & External Services (`Phase 1B+`):** Staged next
 
 ---
@@ -56,7 +56,9 @@ Live progress tracker for **Make My Marriage** alongside the architecture docs i
 - Implemented Mongoose schemas (`User`, `Session`, `PasswordReset`, `Wedding`, `Membership`, `RateLimit`) enforcing PRD Rule 1 (`memberships.userId` unique index), immutable `website.slug`, and 22-char `gallery.shareToken`.
 - Built `crypto.scrypt` password hashing (`src/lib/security/tokens.ts`), `HttpOnly` `mmm_session` cookie management (`src/lib/security/session.ts`, omitting `gallery.shareToken` from auth projections), and auth guards (`src/lib/security/guards.ts`), plus `(dashboard)/layout.tsx` membership redirect to `/create-wedding` when an authenticated user has no wedding.
 - Extracted domain logic into `src/modules/auth/service.ts` and `src/modules/wedding/service.ts` backed by shared Zod schemas (`src/lib/validation/auth.ts`), wired behind thin Route Handlers for `/api/auth/signup`, `/api/auth/login`, `/api/auth/logout`, `/api/auth/me`, `/api/auth/forgot-password`, `/api/auth/reset-password`, and transactional `POST /api/weddings`.
-- Built `/signup`, `/create-wedding`, `/forgot-password`, `/reset-password`, updated `/login` and landing CTAs, and wired `WorkspaceProvider` / `WorkspaceShell` to hydrate authenticated wedding sessions while keeping the demo workspace accessible.
+- Built `/signup`, `/create-wedding`, `/onboarding`, `/forgot-password`, `/reset-password`, updated `/login` and landing CTAs, and wired `WorkspaceProvider` / `WorkspaceShell` to hydrate authenticated wedding sessions while keeping the demo workspace accessible.
+- Upgraded wedding onboarding (`src/components/onboarding/WeddingOnboarding.tsx`, `src/components/onboarding/WeddingPreviewCard.tsx`) into a multi-stage Warm Editorial studio supporting Couple & Date setup, starter Indian ceremony presets (`Roka` through `Reception`), live-previewed website theme selection (`Classic Indian`, `Minimal Elegant`, `Modern Celebration`), and inline visitor signup + workspace launch at `/onboarding` and `/create-wedding`.
+- Added `GET /api/photos/share-info` for authenticated QR gallery link hydration (`src/app/api/photos/share-info/route.ts`), dynamic couple monogram initials (`formatCoupleInitials`) across public portals and QR standees, `noindex`/`no-store`/`no-referrer` headers on `/invite/*` and `/g/*`, cached authenticated workspace pre-hydration without persisting `shareToken` in `localStorage`, and demo-route fallbacks for `/w/[slug]`, `/invite/[token]`, and `/g/[token]`.
 - Verified live MongoDB Atlas connectivity, index sync, typecheck, production build, and full auth + wedding onboarding flows.
 
 ---
@@ -64,5 +66,5 @@ Live progress tracker for **Make My Marriage** alongside the architecture docs i
 ## Staged Next Milestones
 
 - **Workspace Domain APIs (`Phase 1B`):** Implement `/api/events/*`, `/api/tasks/*`, `/api/guests/*`, `/api/expenses/*`, `/api/vendors/*`, `/api/members/*`, and `/api/public/*`, and migrate `useWorkspace()` mutations off `localStorage`.
-- **Cloudflare R2 & Email Delivery (`Phase 2`):** Add R2 presigned photo uploads (`MAX_PHOTO_SIZE_BYTES = 15 MB`), `noindex` security headers on private routes, and Resend transactional emails for member invites, guest invitations, and reminders.
+- **Cloudflare R2 & Email Delivery (`Phase 2`):** Add R2 presigned photo uploads (`MAX_PHOTO_SIZE_BYTES = 15 MB`) and Resend transactional emails for member invites, guest invitations, and reminders.
 - **Live Vendor Search & Verification (`Phase 3`):** Wire Google Places API proxy behind `/api/weddings/[id]/vendors/search`, add API/integration test coverage, and complete production deployment checks.

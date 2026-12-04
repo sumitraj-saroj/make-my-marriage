@@ -17,5 +17,14 @@ export default async function DashboardLayout({ children }: { children: React.Re
     redirect("/create-wedding");
   }
 
-  return <WorkspaceShell>{children}</WorkspaceShell>;
+  const serverAuth =
+    auth && auth.membership && auth.wedding
+      ? {
+          user: auth.user,
+          membership: auth.membership,
+          wedding: auth.wedding,
+        }
+      : null;
+
+  return <WorkspaceShell serverAuth={serverAuth}>{children}</WorkspaceShell>;
 }

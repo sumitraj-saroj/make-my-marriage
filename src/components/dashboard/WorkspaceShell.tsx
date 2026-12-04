@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -24,7 +24,7 @@ import {
   X,
 } from "lucide-react";
 import { BrandLogo } from "@/components/landing/BrandLogo";
-import { useWorkspace } from "@/lib/workspace/store";
+import { useWorkspace, type ServerWorkspaceAuth } from "@/lib/workspace/store";
 import { getWeddingCountdown } from "@/lib/format/countdown";
 
 const NAV_ITEMS = [
@@ -40,7 +40,13 @@ const NAV_ITEMS = [
   { href: "/settings", label: "Settings", icon: Settings },
 ] as const;
 
-export function WorkspaceShell({ children }: { children: React.ReactNode }) {
+export function WorkspaceShell({
+  children,
+  serverAuth = null,
+}: {
+  children: React.ReactNode;
+  serverAuth?: ServerWorkspaceAuth | null;
+}) {
   const pathname = usePathname();
   const router = useRouter();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -48,12 +54,44 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
     state,
     isAuthenticated,
     authUser,
+    authenticatedGalleryUrl,
+    hydrateFromServerAuth,
     logout,
     activeMember,
     setActiveMemberId,
     resetDemoData,
   } = useWorkspace();
-  const { wedding, members } = state;
+
+  useEffect(() => {
+    if (serverAuth && state.wedding.id !== serverAuth.wedding.id) {
+      hydrateFromServerAuth(serverAuth);
+    }
+  }, [serverAuth, state.wedding.id, hydrateFromServerAuth]);
+
+  const waitingForServerAuthSync = Boolean(
+    serverAuth && state.wedding.id !== serverAuth.wedding.id
+  );
+
+  const wedding = waitingForServerAuthSync && serverAuth ? serverAuth.wedding : state.wedding;
+  const members = state.members;
+  const effectiveIsAuthenticated = serverAuth ? true : isAuthenticated;
+  const effectiveAuthUser = authUser ?? serverAuth?.user ?? null;
+  const effectiveRole =
+    serverAuth && waitingForServerAuthSync ? serverAuth.membership.role : activeMember.role;
+
+  let gallerySharePath: string | null = null;
+  if (effectiveIsAuthenticated) {
+    if (authenticatedGalleryUrl) {
+      try {
+        gallerySharePath = new URL(authenticatedGalleryUrl).pathname;
+      } catch {
+        gallerySharePath = null;
+      }
+    }
+  } else if (state.wedding.gallery.shareToken) {
+    gallerySharePath = `/g/${state.wedding.gallery.shareToken}`;
+  }
+
   const countdown = getWeddingCountdown(wedding.weddingDate, wedding.timeZone);
 
   const formattedWeddingDate = new Intl.DateTimeFormat("en-IN", {
@@ -149,20 +187,20 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
       </div>
 
       <div className="p-4 border-t border-[#E7E2DA] space-y-3">
-        {isAuthenticated && authUser ? (
+        {effectiveIsAuthenticated && effectiveAuthUser ? (
           <div className="rounded-xl border border-[#E7E2DA] bg-[#FAF8F5] p-3">
             <div className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#57534E]">
               Signed in as
             </div>
             <div className="mt-1 flex items-center justify-between gap-2">
               <span className="text-xs font-semibold text-[#18181B] truncate">
-                {authUser.name}
+                {effectiveAuthUser.name}
               </span>
               <span className="inline-flex items-center px-2 py-0.5 rounded-full border border-[#B8863B]/40 bg-white text-[10px] font-semibold text-[#7C2D36] shrink-0">
-                {activeMember.role === "ADMIN" ? "Admin" : "Manager"}
+                {effectiveRole === "ADMIN" ? "Admin" : "Manager"}
               </span>
             </div>
-            <p className="mt-1 text-[11px] text-[#57534E] truncate">{authUser.email}</p>
+            <p className="mt-1 text-[11px] text-[#57534E] truncate">{effectiveAuthUser.email}</p>
           </div>
         ) : (
           <div className="rounded-xl border border-[#E7E2DA] bg-[#FAF8F5] p-3">
@@ -193,7 +231,7 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
         )}
 
         <div className="flex items-center justify-between gap-2 px-1 text-xs">
-          {!isAuthenticated ? (
+          {!effectiveIsAuthenticated ? (
             <button
               type="button"
               onClick={resetDemoData}
@@ -260,8 +298,8 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
 
           <div className="flex items-center gap-2.5 shrink-0">
             <Link
-              href={wedding.gallery.shareToken ? `/g/${wedding.gallery.shareToken}` : "/photos"}
-              target={wedding.gallery.shareToken ? "_blank" : undefined}
+              href={gallerySharePath ?? "/photos"}
+              target={gallerySharePath ? "_blank" : undefined}
               className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-[#E7E2DA] bg-white hover:bg-[#F3EFE8] px-3.5 py-1.5 text-xs font-medium text-[#18181B] transition-colors whitespace-nowrap"
             >
               <QrCode className="w-3.5 h-3.5 text-[#7C2D36]" strokeWidth={1.6} />
@@ -278,7 +316,24 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        <main className="flex-1 p-4 md:p-8 max-w-6xl w-full mx-auto">{children}</main>
+        <main className="flex-1 p-4 md:p-8 max-w-6xl w-full mx-auto">
+          {waitingForServerAuthSync ? (
+            <div
+              className="space-y-6 animate-pulse motion-reduce:animate-none"
+              aria-busy="true"
+              aria-label="Loading wedding workspace"
+            >
+              <div className="h-36 rounded-2xl border border-[#E7E2DA] bg-white" />
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                <div className="h-28 rounded-2xl border border-[#E7E2DA] bg-white" />
+                <div className="h-28 rounded-2xl border border-[#E7E2DA] bg-white" />
+                <div className="h-28 rounded-2xl border border-[#E7E2DA] bg-white" />
+              </div>
+            </div>
+          ) : (
+            children
+          )}
+        </main>
       </div>
     </div>
   );

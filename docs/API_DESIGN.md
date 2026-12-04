@@ -171,10 +171,13 @@ Every API route returns JSON using one deterministic envelope:
       "latitude": 30.3165,
       "longitude": 78.0322,
       "googlePlaceId": "ChIJ..."
-    }
+    },
+    "websiteTheme": "classic_indian",
+    "welcomeMessage": "Optional greeting shown on the hosted wedding site.",
+    "isPublished": false
   }
   ```
-- **Behavior:** Runs create-wedding transaction (creates `Wedding` with immutable `website.slug` `bride-groom-YYYYMMDD` + 22-char `gallery.shareToken`, plus `ADMIN` `Membership`).
+- **Behavior:** Runs create-wedding transaction (creates `Wedding` with immutable `website.slug` `bride-groom-YYYYMMDD` + 22-char `gallery.shareToken`, plus `ADMIN` `Membership`; `websiteTheme`, `welcomeMessage`, and `isPublished` are optional and default to `"classic_indian"`, `null`, and `false`).
 - **Response (`201`):** `{ "ok": true, "data": { "wedding": { ... }, "membership": { "role": "ADMIN" } } }`
 - **Errors:** `409 CONFLICT` (`ALREADY_HAS_WEDDING`) if user already belongs to a wedding (Rule 1).
 

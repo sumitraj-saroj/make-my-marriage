@@ -5,13 +5,26 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { Camera, Check, Lock, Upload } from "lucide-react";
 import { useWorkspace } from "@/lib/workspace/store";
-import { readImageFileAsDataUrl } from "@/lib/workspace/helpers";
+import {
+  createPhotoRecord,
+  formatCoupleInitials,
+  readImageFileAsDataUrl,
+} from "@/lib/workspace/helpers";
+import { createInitialWorkspaceState } from "@/lib/workspace/seed";
 import { JharokhaMonogram } from "@/components/landing/ArchMotif";
 
 export default function GuestPublicGalleryPage() {
   const params = useParams<{ token: string }>();
   const { state, uploadPhoto } = useWorkspace();
-  const { wedding, events, photos } = state;
+  const demoSeed = useMemo(() => createInitialWorkspaceState(), []);
+  const isLiveMatch = params.token === state.wedding.gallery.shareToken;
+  const isDemoFallback = !isLiveMatch && params.token === demoSeed.wedding.gallery.shareToken;
+
+  const wedding = isDemoFallback ? demoSeed.wedding : state.wedding;
+  const events = isDemoFallback ? demoSeed.events : state.events;
+  const [demoExtraPhotos, setDemoExtraPhotos] = useState<typeof demoSeed.photos>([]);
+  const photos = isDemoFallback ? [...demoExtraPhotos, ...demoSeed.photos] : state.photos;
+  const coupleInitials = formatCoupleInitials(wedding.groomName, wedding.brideName);
 
   const [albumFilter, setAlbumFilter] = useState<string>("ALL");
   const [guestName, setGuestName] = useState("");
@@ -31,11 +44,11 @@ export default function GuestPublicGalleryPage() {
     return photos.filter((p) => p.albumEventId === albumFilter);
   }, [photos, albumFilter]);
 
-  if (params.token !== wedding.gallery.shareToken) {
+  if (!isLiveMatch && !isDemoFallback) {
     return (
       <main className="min-h-screen bg-[#FAF8F5] flex items-center justify-center p-6">
         <div className="max-w-md w-full rounded-2xl border border-[#E7E2DA] bg-white p-8 text-center space-y-4">
-          <JharokhaMonogram />
+          <JharokhaMonogram initials="M & M" />
           <h1 className="font-serif text-3xl font-medium text-[#18181B]">
             Gallery link not found
           </h1>
@@ -76,6 +89,22 @@ export default function GuestPublicGalleryPage() {
       return;
     }
 
+    if (isDemoFallback) {
+      const demoPhoto = createPhotoRecord({
+        title: caption,
+        albumEventId: uploadAlbumId || null,
+        uploadedByType: "GUEST",
+        uploadedByLabel: guestName.trim() || "Wedding Guest",
+        file,
+        dataUrl: readResult.dataUrl,
+        paletteIndex: photos.length,
+      });
+      setDemoExtraPhotos((prev) => [demoPhoto, ...prev]);
+      setCaption("");
+      setSuccessMsg("Your photo is now live in the couple's wedding gallery.");
+      return;
+    }
+
     const res = uploadPhoto({
       title: caption.trim() || file.name.replace(/\.[^.]+$/, ""),
       albumEventId: uploadAlbumId || null,
@@ -98,7 +127,7 @@ export default function GuestPublicGalleryPage() {
       <div className="max-w-4xl mx-auto space-y-8">
         <header className="text-center space-y-3">
           <div className="flex justify-center">
-            <JharokhaMonogram />
+            <JharokhaMonogram initials={coupleInitials} />
           </div>
           <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#7C2D36]">
             Shared Wedding Photo Album

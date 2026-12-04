@@ -66,12 +66,15 @@ export const createWeddingSchema = z.object({
     .trim()
     .min(1, "Please enter the groom's name.")
     .max(80, "Groom's name must be 80 characters or fewer."),
-  title: z
-    .string()
-    .trim()
-    .min(1)
-    .max(180, "Wedding title must be 180 characters or fewer.")
-    .optional(),
+  title: z.preprocess(
+    (val) => (typeof val === "string" && val.trim() === "" ? undefined : val),
+    z
+      .string()
+      .trim()
+      .min(1)
+      .max(180, "Wedding title must be 180 characters or fewer.")
+      .optional()
+  ),
   description: z
     .string()
     .trim()
@@ -100,6 +103,17 @@ export const createWeddingSchema = z.object({
     longitude: z.number().min(-180).max(180).optional().nullable(),
     googlePlaceId: z.string().trim().max(200).optional().nullable(),
   }),
+  websiteTheme: z
+    .enum(["classic_indian", "minimal_elegant", "modern_celebration"])
+    .optional()
+    .default("classic_indian"),
+  welcomeMessage: z
+    .string()
+    .trim()
+    .max(1000, "Welcome message must be 1000 characters or fewer.")
+    .optional()
+    .nullable(),
+  isPublished: z.boolean().optional().default(false),
 });
 
 export type SignupInput = z.infer<typeof signupSchema>;

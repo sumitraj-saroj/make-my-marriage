@@ -418,9 +418,9 @@ export default function SettingsPage() {
             {/* Invite Member Form (Admin only) */}
             <form
               onSubmit={handleInviteSubmit}
-              className="rounded-xl border border-[#E7E2DA] bg-[#FAF8F5] p-4 flex flex-col sm:flex-row sm:items-end gap-3"
+              className="rounded-xl border border-[#E7E2DA] bg-[#FAF8F5] p-4 grid grid-cols-1 sm:grid-cols-12 gap-3 sm:items-end"
             >
-              <div className="flex-1">
+              <div className="sm:col-span-12 lg:col-span-5 min-w-0">
                 <label htmlFor="invite-email" className="block text-xs font-semibold text-[#18181B] mb-1">
                   Invite Family Member by Email
                 </label>
@@ -433,25 +433,27 @@ export default function SettingsPage() {
                   className="w-full min-h-[42px] rounded-xl border border-[#D8CEC2] bg-white px-3.5 text-sm text-[#18181B]"
                 />
               </div>
-              <div className="w-full sm:w-44">
+              <div className="sm:col-span-6 lg:col-span-4 min-w-0">
                 <label htmlFor="invite-role" className="block text-xs font-semibold text-[#18181B] mb-1">
                   Role
                 </label>
-                <select
-                  id="invite-role"
-                  value={inviteRole}
-                  onChange={(e) => setInviteRole(e.target.value as MemberRole)}
-                  className="w-full h-[42px] rounded-xl border border-[#D8CEC2] bg-white px-3 text-sm text-[#18181B] leading-[40px] whitespace-nowrap overflow-hidden text-ellipsis"
-                >
-                  <option value="MANAGER">Wedding Manager</option>
-                  <option value="ADMIN">Wedding Admin</option>
-                </select>
+                <div className="flex">
+                  <select
+                    id="invite-role"
+                    value={inviteRole}
+                    onChange={(e) => setInviteRole(e.target.value as MemberRole)}
+                    className="w-full h-[42px] rounded-xl border border-[#D8CEC2] bg-white px-3 pr-2 text-sm text-[#18181B] leading-[40px] whitespace-nowrap overflow-hidden text-ellipsis"
+                  >
+                    <option value="MANAGER">Wedding Manager</option>
+                    <option value="ADMIN">Wedding Admin</option>
+                  </select>
+                </div>
               </div>
               <button
                 type="submit"
-                className="min-h-[42px] inline-flex items-center justify-center gap-1.5 rounded-full bg-[#7C2D36] hover:bg-[#63222A] px-5 text-xs font-medium text-[#FAF8F5] cursor-pointer"
+                className="sm:col-span-6 lg:col-span-3 min-h-[42px] w-full whitespace-nowrap inline-flex items-center justify-center gap-1.5 rounded-full bg-[#7C2D36] hover:bg-[#63222A] px-4 text-xs font-medium text-[#FAF8F5] cursor-pointer"
               >
-                <UserPlus className="w-3.5 h-3.5" />
+                <UserPlus className="w-3.5 h-3.5 shrink-0" />
                 Send Invite
               </button>
             </form>

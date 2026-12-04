@@ -25,17 +25,20 @@ import { formatInrFromPaise } from "@/lib/format/inr";
 import {
   createCapabilityToken,
   createId,
+  createPhotoRecord,
   isValidEmail,
   parseYouTubeVideoId,
   rupeesToPaise,
   slugifyWebsiteSlug,
   sortEventsChronologically,
+  validateGuestRsvpInput,
   validateImageFile,
   type ParsedGuestCsvRow,
 } from "./helpers";
 
 const STORAGE_KEY = "mmm_workspace_v1";
 const ROLE_STORAGE_KEY = "mmm_active_member_id_v1";
+const LAST_AUTH_WEDDING_KEY = "mmm_last_auth_wedding_id_v1";
 
 export interface ActionResult {
   ok: boolean;
@@ -56,12 +59,25 @@ export interface AuthUserInfo {
   email: string;
 }
 
+export interface ServerWorkspaceAuth {
+  user: AuthUserInfo;
+  membership: {
+    id: string;
+    weddingId: string;
+    role: MemberRole;
+    joinedAt: string;
+  };
+  wedding: Parameters<typeof createAuthenticatedWeddingState>[0]["wedding"];
+}
+
 interface WorkspaceContextValue {
   state: WeddingWorkspaceState;
   hydrated: boolean;
   authLoading: boolean;
   isAuthenticated: boolean;
   authUser: AuthUserInfo | null;
+  authenticatedGalleryUrl: string | null;
+  hydrateFromServerAuth: (serverAuth: ServerWorkspaceAuth) => void;
   refreshAuth: () => Promise<void>;
   logout: () => Promise<void>;
   activeMember: WeddingMember;
@@ -113,6 +129,10 @@ interface WorkspaceContextValue {
     dressCode: string;
     coverDataUrl?: string | null;
   }) => ActionResult;
+  seedOnboardingEvents: (
+    weddingId: string,
+    eventsInput: Array<Omit<WeddingEvent, "id">>
+  ) => void;
   updateEvent: (eventId: string, patch: Partial<Omit<WeddingEvent, "id">>) => ActionResult;
   getEventDeleteImpact: (eventId: string) => EventDeleteImpact;
   deleteEvent: (eventId: string) => void;
@@ -213,11 +233,22 @@ interface WorkspaceContextValue {
 
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
 
-const TONE_PALETTES = [
-  { toneBg: "#F0E6D2", toneBorder: "rgba(184, 134, 59, 0.45)", toneInk: "#5C4115" },
-  { toneBg: "#E9DDD9", toneBorder: "rgba(124, 45, 54, 0.35)", toneInk: "#4A1920" },
-  { toneBg: "#E4E7E2", toneBorder: "rgba(87, 83, 78, 0.3)", toneInk: "#18181B" },
-];
+function sanitizeWorkspaceForStorage(
+  workspace: WeddingWorkspaceState,
+  targetKey: string
+): WeddingWorkspaceState {
+  if (targetKey === STORAGE_KEY) return workspace;
+  return {
+    ...workspace,
+    wedding: {
+      ...workspace.wedding,
+      gallery: {
+        ...workspace.wedding.gallery,
+        shareToken: "",
+      },
+    },
+  };
+}
 
 export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<WeddingWorkspaceState>(() => createInitialWorkspaceState());
@@ -226,12 +257,15 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const [hydrated, setHydrated] = useState(false);
   const [authLoading, setAuthLoading] = useState(true);
   const [authUser, setAuthUser] = useState<AuthUserInfo | null>(null);
+  const [authenticatedGalleryUrl, setAuthenticatedGalleryUrl] = useState<string | null>(null);
 
   const loadDemoFromStorage = useCallback(() => {
     setStorageKey(STORAGE_KEY);
+    setAuthenticatedGalleryUrl(null);
     let nextState = createInitialWorkspaceState();
     let nextMemberId = "mem_sumit";
     try {
+      window.localStorage.removeItem(LAST_AUTH_WEDDING_KEY);
       const raw = window.localStorage.getItem(STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw) as WeddingWorkspaceState;
@@ -249,6 +283,76 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     setState(nextState);
     setActiveMemberIdState(nextMemberId);
   }, []);
+
+  const applyAuthenticatedContext = useCallback(
+    (params: ServerWorkspaceAuth) => {
+      const { user, membership, wedding } = params;
+      const weddingStorageKey = `${STORAGE_KEY}_${wedding.id}`;
+      setAuthUser(user);
+      setStorageKey(weddingStorageKey);
+      try {
+        window.localStorage.setItem(LAST_AUTH_WEDDING_KEY, wedding.id);
+      } catch {
+        // Ignore storage errors
+      }
+
+      let resolvedState = createAuthenticatedWeddingState({
+        wedding: {
+          ...wedding,
+          gallery: {
+            ...wedding.gallery,
+            shareToken: "",
+          },
+        },
+        member: {
+          id: user.id,
+          name: user.name,
+          email: user.email,
+          role: membership.role,
+          joinedAt: membership.joinedAt,
+        },
+      });
+      try {
+        const cachedRaw = window.localStorage.getItem(weddingStorageKey);
+        if (cachedRaw) {
+          const parsed = JSON.parse(cachedRaw) as WeddingWorkspaceState;
+          if (parsed && parsed.wedding?.id === wedding.id && Array.isArray(parsed.events)) {
+            const hasMember = parsed.members.some((m) => m.id === user.id);
+            resolvedState = {
+              ...parsed,
+              wedding: {
+                ...parsed.wedding,
+                ...resolvedState.wedding,
+                gallery: {
+                  ...(parsed.wedding.gallery ?? resolvedState.wedding.gallery),
+                  shareToken: "",
+                },
+              },
+              members: hasMember
+                ? parsed.members.map((m) =>
+                    m.id === user.id
+                      ? { ...m, name: user.name, email: user.email, role: membership.role }
+                      : m
+                  )
+                : [...parsed.members, resolvedState.members[0]],
+            };
+          }
+        }
+      } catch {
+        // Ignore malformed cached state
+      }
+      setState(resolvedState);
+      setActiveMemberIdState(user.id);
+    },
+    []
+  );
+
+  const hydrateFromServerAuth = useCallback(
+    (serverAuth: ServerWorkspaceAuth) => {
+      applyAuthenticatedContext(serverAuth);
+    },
+    [applyAuthenticatedContext]
+  );
 
   const refreshAuth = useCallback(async () => {
     setAuthLoading(true);
@@ -268,52 +372,44 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
 
       const { user, membership, wedding } = payload.data as {
         user: AuthUserInfo;
-        membership: { id: string; weddingId: string; role: MemberRole; joinedAt: string } | null;
-        wedding: Parameters<typeof createAuthenticatedWeddingState>[0]["wedding"] | null;
+        membership: ServerWorkspaceAuth["membership"] | null;
+        wedding: ServerWorkspaceAuth["wedding"] | null;
       };
 
       setAuthUser(user);
 
       if (wedding && membership) {
-        const weddingStorageKey = `${STORAGE_KEY}_${wedding.id}`;
-        setStorageKey(weddingStorageKey);
-        let resolvedState = createAuthenticatedWeddingState({
-          wedding,
-          member: {
-            id: user.id,
-            name: user.name,
-            email: user.email,
-            role: membership.role,
-            joinedAt: membership.joinedAt,
-          },
-        });
+        let fetchedGalleryUrl: string | null = null;
         try {
-          const cachedRaw = window.localStorage.getItem(weddingStorageKey);
-          if (cachedRaw) {
-            const parsed = JSON.parse(cachedRaw) as WeddingWorkspaceState;
-            if (parsed && parsed.wedding?.id === wedding.id && Array.isArray(parsed.events)) {
-              const hasMember = parsed.members.some((m) => m.id === user.id);
-              resolvedState = {
-                ...parsed,
-                wedding: {
-                  ...parsed.wedding,
-                  ...resolvedState.wedding,
-                },
-                members: hasMember
-                  ? parsed.members.map((m) =>
-                      m.id === user.id
-                        ? { ...m, name: user.name, email: user.email, role: membership.role }
-                        : m
-                    )
-                  : [...parsed.members, resolvedState.members[0]],
-              };
+          const galleryRes = await fetch("/api/photos/share-info", {
+            cache: "no-store",
+          });
+          if (galleryRes.ok) {
+            const galleryPayload = (await galleryRes.json().catch(() => null)) as {
+              ok?: boolean;
+              data?: { galleryUrl?: string };
+            } | null;
+            if (galleryPayload?.ok && galleryPayload.data?.galleryUrl) {
+              fetchedGalleryUrl = galleryPayload.data.galleryUrl;
             }
           }
         } catch {
-          // Ignore malformed cached state
+          // Non-fatal fallback
         }
-        setState(resolvedState);
-        setActiveMemberIdState(user.id);
+
+        setAuthenticatedGalleryUrl(fetchedGalleryUrl);
+        applyAuthenticatedContext({
+          user,
+          membership,
+          wedding,
+        });
+      } else {
+        setAuthenticatedGalleryUrl(null);
+        try {
+          window.localStorage.removeItem(LAST_AUTH_WEDDING_KEY);
+        } catch {
+          // Ignore
+        }
       }
     } catch {
       // Keep demo workspace available if offline or DB not yet configured
@@ -321,10 +417,33 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setAuthLoading(false);
     }
-  }, [loadDemoFromStorage]);
+  }, [applyAuthenticatedContext, loadDemoFromStorage]);
 
   useEffect(() => {
-    loadDemoFromStorage();
+    let loadedCachedAuthWedding = false;
+    try {
+      const lastWeddingId = window.localStorage.getItem(LAST_AUTH_WEDDING_KEY);
+      if (lastWeddingId) {
+        const authKey = `${STORAGE_KEY}_${lastWeddingId}`;
+        const rawAuth = window.localStorage.getItem(authKey);
+        if (rawAuth) {
+          const parsed = JSON.parse(rawAuth) as WeddingWorkspaceState;
+          if (parsed && parsed.wedding?.id === lastWeddingId && Array.isArray(parsed.events)) {
+            setStorageKey(authKey);
+            setState(parsed);
+            if (parsed.members[0]) {
+              setActiveMemberIdState(parsed.members[0].id);
+            }
+            loadedCachedAuthWedding = true;
+          }
+        }
+      }
+    } catch {
+      // Ignore storage read issues
+    }
+    if (!loadedCachedAuthWedding) {
+      loadDemoFromStorage();
+    }
     setHydrated(true);
     void refreshAuth();
   }, [loadDemoFromStorage, refreshAuth]);
@@ -332,7 +451,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!hydrated) return;
     try {
-      window.localStorage.setItem(storageKey, JSON.stringify(state));
+      const sanitized = sanitizeWorkspaceForStorage(state, storageKey);
+      window.localStorage.setItem(storageKey, JSON.stringify(sanitized));
     } catch {
       // Ignore storage quota issues for large local images
     }
@@ -368,7 +488,16 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // Clear local auth state even if network fails
     }
+    try {
+      const lastId = window.localStorage.getItem(LAST_AUTH_WEDDING_KEY);
+      if (lastId) {
+        window.localStorage.removeItem(`${STORAGE_KEY}_${lastId}`);
+      }
+    } catch {
+      // Ignore storage cleanup errors
+    }
     setAuthUser(null);
+    setAuthenticatedGalleryUrl(null);
     loadDemoFromStorage();
   }, [loadDemoFromStorage]);
 
@@ -665,6 +794,24 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         events: sortEventsChronologically([...prev.events, newEvent]),
       }));
       return { ok: true };
+    },
+    []
+  );
+
+  const seedOnboardingEvents = useCallback(
+    (weddingId: string, eventsInput: Array<Omit<WeddingEvent, "id">>) => {
+      if (!weddingId || eventsInput.length === 0) return;
+      const builtEvents: WeddingEvent[] = sortEventsChronologically(
+        eventsInput.map((input) => ({
+          id: createId("evt"),
+          ...input,
+          name: input.name.trim(),
+          coverDataUrl: input.coverDataUrl ?? null,
+        }))
+      );
+      setState((prev) =>
+        prev.wedding.id === weddingId ? { ...prev, events: builtEvents } : prev
+      );
     },
     []
   );
@@ -1063,16 +1210,9 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       const target = state.guests.find((g) => g.inviteToken === inviteToken);
       if (!target) return { ok: false, error: "Invitation link is invalid." };
 
-      if (
-        status === "ATTENDING" &&
-        (!Number.isInteger(attendingCount) ||
-          attendingCount < 1 ||
-          attendingCount > target.maxGuests)
-      ) {
-        return {
-          ok: false,
-          error: `Please select a whole number between 1 and ${target.maxGuests} guests.`,
-        };
+      const validationError = validateGuestRsvpInput(status, attendingCount, target.maxGuests);
+      if (validationError) {
+        return { ok: false, error: validationError };
       }
 
       const now = new Date().toISOString();
@@ -1324,21 +1464,16 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       if (validationError) {
         return { ok: false, error: validationError };
       }
-      const mime = input.file.type.toLowerCase();
 
-      const tone = TONE_PALETTES[state.photos.length % TONE_PALETTES.length];
-      const photo: WeddingPhoto = {
-        id: createId("pht"),
-        title: input.title.trim() || input.file.name.replace(/\.[^.]+$/, ""),
+      const photo = createPhotoRecord({
+        title: input.title,
         albumEventId: input.albumEventId,
         uploadedByType: input.uploadedByType,
         uploadedByLabel: input.uploadedByLabel,
-        mimeType: mime,
-        sizeBytes: input.file.size,
-        createdAt: new Date().toISOString(),
+        file: input.file,
         dataUrl: input.dataUrl,
-        ...tone,
-      };
+        paletteIndex: state.photos.length,
+      });
 
       setState((prev) => ({ ...prev, photos: [photo, ...prev.photos] }));
       return { ok: true };
@@ -1360,6 +1495,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       authLoading,
       isAuthenticated: Boolean(authUser),
       authUser,
+      authenticatedGalleryUrl,
+      hydrateFromServerAuth,
       refreshAuth,
       logout,
       activeMember,
@@ -1374,6 +1511,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       updateMemberRole,
       removeMember,
       addEvent,
+      seedOnboardingEvents,
       updateEvent,
       getEventDeleteImpact,
       deleteEvent,
@@ -1405,6 +1543,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       hydrated,
       authLoading,
       authUser,
+      authenticatedGalleryUrl,
+      hydrateFromServerAuth,
       refreshAuth,
       logout,
       activeMember,
@@ -1419,6 +1559,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       updateMemberRole,
       removeMember,
       addEvent,
+      seedOnboardingEvents,
       updateEvent,
       getEventDeleteImpact,
       deleteEvent,

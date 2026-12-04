@@ -1,3 +1,5 @@
+import type { RsvpStatus, WeddingPhoto } from "@/types/wedding";
+
 export const ALLOWED_IMAGE_MIME_TYPES = [
   "image/jpeg",
   "image/png",
@@ -17,6 +19,81 @@ const MIME_EXTENSION_MAP: Record<string, string> = {
   "image/heic": "heic",
   "image/heif": "heif",
 };
+
+/**
+ * Format a compact couple monogram label (e.g. "S & P") from groom and bride names.
+ */
+export function formatCoupleInitials(groomName: string, brideName: string): string {
+  const g = groomName.trim().charAt(0).toUpperCase();
+  const b = brideName.trim().charAt(0).toUpperCase();
+  if (g && b) return `${g} & ${b}`;
+  if (g || b) return g || b;
+  return "M & M";
+}
+
+/**
+ * Validate a strict YYYY-MM-DD calendar date (rejecting impossible dates like 2027-02-31).
+ */
+export function isValidCalendarDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [y, m, d] = value.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return (
+    dt.getUTCFullYear() === y &&
+    dt.getUTCMonth() === m - 1 &&
+    dt.getUTCDate() === d
+  );
+}
+
+/**
+ * Validate an RSVP status and party count against a guest household cap.
+ */
+export function validateGuestRsvpInput(
+  status: Exclude<RsvpStatus, "PENDING">,
+  attendingCount: number,
+  maxGuests: number
+): string | null {
+  if (
+    status === "ATTENDING" &&
+    (!Number.isInteger(attendingCount) || attendingCount < 1 || attendingCount > maxGuests)
+  ) {
+    return `Please select a whole number between 1 and ${maxGuests} guests.`;
+  }
+  return null;
+}
+
+const PHOTO_TONE_PALETTES = [
+  { toneBg: "#F0E6D2", toneBorder: "rgba(184, 134, 59, 0.45)", toneInk: "#5C4115" },
+  { toneBg: "#E9DDD9", toneBorder: "rgba(124, 45, 54, 0.35)", toneInk: "#4A1920" },
+  { toneBg: "#E4E7E2", toneBorder: "rgba(87, 83, 78, 0.3)", toneInk: "#18181B" },
+];
+
+/**
+ * Construct a normalized WeddingPhoto record from an uploaded File and Data URL.
+ */
+export function createPhotoRecord(params: {
+  title: string;
+  albumEventId: string | null;
+  uploadedByType: "MEMBER" | "GUEST";
+  uploadedByLabel: string;
+  file: File;
+  dataUrl: string;
+  paletteIndex: number;
+}): WeddingPhoto {
+  const tone = PHOTO_TONE_PALETTES[params.paletteIndex % PHOTO_TONE_PALETTES.length];
+  return {
+    id: createId("pht"),
+    title: params.title.trim() || params.file.name.replace(/\.[^.]+$/, ""),
+    albumEventId: params.albumEventId,
+    uploadedByType: params.uploadedByType,
+    uploadedByLabel: params.uploadedByLabel,
+    mimeType: params.file.type.toLowerCase(),
+    sizeBytes: params.file.size,
+    createdAt: new Date().toISOString(),
+    dataUrl: params.dataUrl,
+    ...tone,
+  };
+}
 
 /**
  * Validate standard email address syntax.

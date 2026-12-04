@@ -93,8 +93,8 @@ export function AuthShell({
                   </div>
                 </div>
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="font-serif text-xl leading-none font-medium text-[#18181B] truncate">
+                  <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
+                    <div className="font-serif text-xl leading-none font-medium text-[#18181B] whitespace-nowrap">
                       {DEMO_COUPLE_NAMES}
                     </div>
                     <span

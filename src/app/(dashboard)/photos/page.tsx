@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { useWorkspace } from "@/lib/workspace/store";
 import {
+  formatCoupleInitials,
   getImageExtensionFromMime,
   readImageFileAsDataUrl,
 } from "@/lib/workspace/helpers";
@@ -43,8 +44,15 @@ function buildSeededPhotoSvg(photo: WeddingPhoto, albumName: string): string {
 }
 
 export default function PhotosPage() {
-  const { state, activeMember, uploadPhoto, deletePhoto, updateGallerySettings } =
-    useWorkspace();
+  const {
+    state,
+    activeMember,
+    isAuthenticated,
+    authenticatedGalleryUrl,
+    uploadPhoto,
+    deletePhoto,
+    updateGallerySettings,
+  } = useWorkspace();
   const { wedding, events, photos } = state;
 
   const [activeTab, setActiveTab] = useState<"GALLERY" | "QR" | "SETTINGS">("GALLERY");
@@ -65,10 +73,28 @@ export default function PhotosPage() {
     setOrigin(window.location.origin);
   }, []);
 
-  const galleryPath = `/g/${wedding.gallery.shareToken}`;
-  const fullGalleryUrl = `${origin}${galleryPath}`;
+  let fullGalleryUrl = "";
+  let galleryPath: string | null = null;
+  if (isAuthenticated) {
+    if (authenticatedGalleryUrl) {
+      fullGalleryUrl = authenticatedGalleryUrl;
+      try {
+        galleryPath = new URL(authenticatedGalleryUrl).pathname;
+      } catch {
+        galleryPath = null;
+      }
+    }
+  } else if (wedding.gallery.shareToken) {
+    galleryPath = `/g/${wedding.gallery.shareToken}`;
+    fullGalleryUrl = `${origin}${galleryPath}`;
+  }
 
   useEffect(() => {
+    if (!fullGalleryUrl) {
+      setQrSvg("");
+      setQrPngUrl("");
+      return;
+    }
     let active = true;
     QRCode.toString(fullGalleryUrl, {
       type: "svg",
@@ -201,14 +227,16 @@ export default function PhotosPage() {
           </p>
         </div>
 
-        <Link
-          href={galleryPath}
-          target="_blank"
-          className="min-h-[44px] shrink-0 whitespace-nowrap inline-flex items-center justify-center gap-2 rounded-full border border-[#D8CEC2] bg-white hover:bg-[#FAF8F5] px-4 text-xs font-medium text-[#7C2D36]"
-        >
-          Open Guest Gallery
-          <ExternalLink className="w-3.5 h-3.5" />
-        </Link>
+        {galleryPath ? (
+          <Link
+            href={galleryPath}
+            target="_blank"
+            className="min-h-[44px] shrink-0 whitespace-nowrap inline-flex items-center justify-center gap-2 rounded-full border border-[#D8CEC2] bg-white hover:bg-[#FAF8F5] px-4 text-xs font-medium text-[#7C2D36]"
+          >
+            Open Guest Gallery
+            <ExternalLink className="w-3.5 h-3.5" />
+          </Link>
+        ) : null}
       </div>
 
       {notice && (
@@ -262,8 +290,8 @@ export default function PhotosPage() {
         <div className="space-y-5">
           {/* Upload Panel */}
           <section className="rounded-2xl border border-[#E7E2DA] bg-white p-5 space-y-4">
-            <div className="flex flex-col md:flex-row md:items-end gap-3">
-              <div className="flex-1 min-w-0">
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-3 md:items-end">
+              <div className="md:col-span-6 min-w-0">
                 <label htmlFor="photo-title" className="block text-xs font-semibold text-[#18181B] mb-1.5">
                   Caption (optional)
                 </label>
@@ -277,26 +305,28 @@ export default function PhotosPage() {
                 />
               </div>
 
-              <div className="w-full md:w-auto shrink-0">
+              <div className="md:col-span-3 min-w-0">
                 <label htmlFor="photo-album" className="block text-xs font-semibold text-[#18181B] mb-1.5">
                   Album
                 </label>
-                <select
-                  id="photo-album"
-                  value={uploadAlbumId}
-                  onChange={(e) => setUploadAlbumId(e.target.value)}
-                  className="w-full md:w-auto h-[44px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] pl-3 pr-2 text-sm text-[#18181B] leading-[42px] whitespace-nowrap overflow-hidden text-ellipsis focus-visible:outline-none focus-visible:border-[#7C2D36] focus-visible:ring-[3px] focus-visible:ring-[#7C2D36]/20 cursor-pointer"
-                >
-                  <option value="">Other / Wedding Memories</option>
-                  {events.map((ev) => (
-                    <option key={ev.id} value={ev.id}>
-                      {ev.name}
-                    </option>
-                  ))}
-                </select>
+                <div className="flex">
+                  <select
+                    id="photo-album"
+                    value={uploadAlbumId}
+                    onChange={(e) => setUploadAlbumId(e.target.value)}
+                    className="w-full h-[44px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] pl-3 pr-2 text-sm text-[#18181B] leading-[42px] whitespace-nowrap overflow-hidden text-ellipsis focus-visible:outline-none focus-visible:border-[#7C2D36] focus-visible:ring-[3px] focus-visible:ring-[#7C2D36]/20 cursor-pointer"
+                  >
+                    <option value="">Other / Wedding Memories</option>
+                    {events.map((ev) => (
+                      <option key={ev.id} value={ev.id}>
+                        {ev.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
 
-              <label className="h-[44px] inline-flex items-center justify-center gap-2 rounded-full bg-[#7C2D36] hover:bg-[#63222A] px-5 text-sm font-medium text-[#FAF8F5] shadow-sm cursor-pointer shrink-0 whitespace-nowrap">
+              <label className="md:col-span-3 h-[44px] inline-flex items-center justify-center gap-2 rounded-full bg-[#7C2D36] hover:bg-[#63222A] px-5 text-sm font-medium text-[#FAF8F5] shadow-sm cursor-pointer shrink-0 whitespace-nowrap">
                 <Upload className="w-4 h-4" />
                 Upload Photo
                 <input
@@ -472,7 +502,7 @@ export default function PhotosPage() {
                 Private Gallery URL
               </p>
               <p className="font-mono text-xs text-[#18181B] break-all">
-                {fullGalleryUrl}
+                {fullGalleryUrl || "Loading private gallery link..."}
               </p>
             </div>
 
@@ -480,7 +510,8 @@ export default function PhotosPage() {
               <button
                 type="button"
                 onClick={handleCopyGalleryLink}
-                className="min-h-[44px] inline-flex items-center gap-2 rounded-full border border-[#D8CEC2] bg-white hover:bg-[#FAF8F5] px-4 text-xs font-medium text-[#18181B] cursor-pointer"
+                disabled={!fullGalleryUrl}
+                className="min-h-[44px] inline-flex items-center gap-2 rounded-full border border-[#D8CEC2] bg-white hover:bg-[#FAF8F5] disabled:opacity-50 px-4 text-xs font-medium text-[#18181B] cursor-pointer"
               >
                 {copiedLink ? <Check className="w-3.5 h-3.5 text-[#166534]" /> : <Copy className="w-3.5 h-3.5" />}
                 {copiedLink ? "Copied URL" : "Copy Link"}
@@ -520,7 +551,7 @@ export default function PhotosPage() {
 
           {/* Printable Standee Preview */}
           <section className="rounded-2xl border border-[#B8863B]/45 bg-[#FAF8F5] p-8 flex flex-col items-center text-center shadow-sm print:shadow-none">
-            <JharokhaMonogram />
+            <JharokhaMonogram initials={formatCoupleInitials(wedding.groomName, wedding.brideName)} />
             <p className="mt-3 text-[11px] font-semibold uppercase tracking-[0.16em] text-[#7C2D36]">
               Share Our Wedding Memories
             </p>

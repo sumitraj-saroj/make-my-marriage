@@ -113,9 +113,9 @@ export async function createWeddingForUser(params: {
               },
               website: {
                 slug,
-                theme: "classic_indian",
-                isPublished: false,
-                welcomeMessage: null,
+                theme: input.websiteTheme ?? "classic_indian",
+                isPublished: input.isPublished ?? false,
+                welcomeMessage: input.welcomeMessage?.trim() || null,
                 showGallery: false,
               },
               gallery: {
@@ -166,8 +166,9 @@ export async function createWeddingForUser(params: {
           },
           website: {
             slug: createdSlug,
-            theme: "classic_indian" as const,
-            isPublished: false,
+            theme: input.websiteTheme ?? ("classic_indian" as const),
+            isPublished: input.isPublished ?? false,
+            welcomeMessage: input.welcomeMessage?.trim() || null,
             showGallery: false,
           },
         },

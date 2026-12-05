@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
 import { connectToDatabase } from "../src/lib/db/mongoose.ts";
+import { EmailJob } from "../src/models/EmailJob.ts";
 import { Event } from "../src/models/Event.ts";
 import { Expense } from "../src/models/Expense.ts";
 import { Guest } from "../src/models/Guest.ts";
@@ -25,6 +26,7 @@ async function main() {
     Membership,
     MemberInvite,
     Event,
+    EmailJob,
     Task,
     Guest,
     Expense,

@@ -28,6 +28,7 @@ import {
   type CsvColumnMapping,
   type ParsedGuestCsvRow,
 } from "@/lib/workspace/helpers";
+import { RefreshCw } from "lucide-react";
 import { RSVP_STATUS_LABELS } from "@/lib/workspace/labels";
 import type { RsvpStatus, WeddingGuest } from "@/types/wedding";
 
@@ -48,14 +49,18 @@ Ramesh Kulkarni,,+91 97690 88776,4`;
 export default function GuestsPage() {
   const {
     state,
+    isAuthenticated,
     addGuest,
     updateGuest,
     deleteGuest,
     importGuestsFromCsv,
+    getGuestInvitationLink,
     sendSingleInvite,
     sendSingleReminder,
     sendBulkInvites,
     sendPendingReminders,
+    fetchEmailBatchStatus,
+    retryEmailBatch,
   } = useWorkspace();
 
   const [searchQuery, setSearchQuery] = useState("");
@@ -65,6 +70,21 @@ export default function GuestsPage() {
 
   const [notice, setNotice] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [savingGuest, setSavingGuest] = useState(false);
+  const [importingCsv, setImportingCsv] = useState(false);
+  const [bulkBusy, setBulkBusy] = useState<"invites" | "reminders" | null>(null);
+  const [busyGuestId, setBusyGuestId] = useState<string | null>(null);
+  const [activeBatch, setActiveBatch] = useState<{
+    batchId: string;
+    total: number;
+    pending: number;
+    processing: number;
+    sent: number;
+    failed: number;
+    cancelled: number;
+    completed: boolean;
+  } | null>(null);
+  const [refreshingBatch, setRefreshingBatch] = useState(false);
 
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingGuest, setEditingGuest] = useState<WeddingGuest | null>(null);
@@ -169,8 +189,9 @@ export default function GuestsPage() {
     }));
   };
 
-  const handleSaveGuest = (e: React.FormEvent) => {
+  const handleSaveGuest = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (savingGuest) return;
     setFormError(null);
 
     if (!form.name.trim()) {
@@ -198,24 +219,38 @@ export default function GuestsPage() {
       notes: form.notes.trim(),
     };
 
-    if (editingGuest) {
-      const res = updateGuest(editingGuest.id, payload);
-      if (!res.ok) {
-        setFormError(res.error ?? "Unable to update guest.");
-        return;
+    setSavingGuest(true);
+    try {
+      if (editingGuest) {
+        const res = await updateGuest(editingGuest.id, payload);
+        if (!res.ok) {
+          setFormError(res.error ?? "Unable to update guest.");
+          return;
+        }
+        setNotice({ type: "success", text: `Updated ${payload.name}.` });
+      } else {
+        const res = await addGuest(payload);
+        if (!res.ok) {
+          setFormError(res.error ?? "Unable to add guest.");
+          return;
+        }
+        setNotice({ type: "success", text: `Added ${payload.name} to guest list.` });
       }
-      setNotice({ type: "success", text: `Updated ${payload.name}.` });
-    } else {
-      addGuest(payload);
-      setNotice({ type: "success", text: `Added ${payload.name} to guest list.` });
-    }
 
-    setIsFormOpen(false);
-    setEditingGuest(null);
+      setIsFormOpen(false);
+      setEditingGuest(null);
+    } finally {
+      setSavingGuest(false);
+    }
   };
 
   const handleCopyInvite = async (guest: WeddingGuest) => {
-    const inviteUrl = `${origin}/invite/${guest.inviteToken}`;
+    const linkRes = await getGuestInvitationLink(guest.id);
+    if (!linkRes.ok || !linkRes.invitationUrl) {
+      setNotice({ type: "error", text: linkRes.error ?? "Unable to fetch invite link." });
+      return;
+    }
+    const inviteUrl = linkRes.invitationUrl;
     try {
       await navigator.clipboard.writeText(inviteUrl);
       setCopiedId(guest.id);
@@ -223,6 +258,27 @@ export default function GuestsPage() {
       window.setTimeout(() => setCopiedId((id) => (id === guest.id ? null : id)), 2000);
     } catch {
       setNotice({ type: "success", text: `Invite link: ${inviteUrl}` });
+    }
+  };
+
+  const handleOpenInvitationLink = async (
+    guest: WeddingGuest,
+    kind: "whatsapp" | "preview"
+  ) => {
+    setBusyGuestId(guest.id);
+    try {
+      const linkRes = await getGuestInvitationLink(guest.id);
+      if (!linkRes.ok) {
+        setNotice({ type: "error", text: linkRes.error ?? "Unable to fetch invite link." });
+        return;
+      }
+      const targetUrl =
+        kind === "whatsapp" ? linkRes.whatsappShareUrl : linkRes.invitationUrl;
+      if (targetUrl) {
+        window.open(targetUrl, "_blank", "noopener,noreferrer");
+      }
+    } finally {
+      setBusyGuestId(null);
     }
   };
 
@@ -246,16 +302,39 @@ export default function GuestsPage() {
     setIsCsvOpen(true);
   };
 
-  const handleConfirmCsvImport = () => {
-    if (csvParsed.headerError || csvParsed.rows.length === 0) return;
-    const result = importGuestsFromCsv(csvParsed.rows, csvDefaultEventIds);
-    setIsCsvOpen(false);
-    setNotice({
-      type: "success",
-      text: `Imported ${result.createdCount} guest(s)${
-        result.skippedCount > 0 ? ` (${result.skippedCount} row(s) skipped due to validation)` : ""
-      }.`,
-    });
+  const handleConfirmCsvImport = async () => {
+    if (importingCsv || csvParsed.headerError || csvParsed.rows.length === 0) return;
+    setImportingCsv(true);
+    try {
+      const result = await importGuestsFromCsv(csvParsed.rows, csvDefaultEventIds);
+      if (!result.ok) {
+        setNotice({ type: "error", text: result.error ?? "Unable to import guests." });
+        return;
+      }
+      setIsCsvOpen(false);
+      setNotice({
+        type: "success",
+        text: `Imported ${result.createdCount} guest(s)${
+          result.skippedCount > 0 ? ` (${result.skippedCount} row(s) skipped due to validation or duplicate email)` : ""
+        }.`,
+      });
+    } finally {
+      setImportingCsv(false);
+    }
+  };
+
+  const handleRefreshBatch = async (batchId: string) => {
+    setRefreshingBatch(true);
+    try {
+      const statusRes = await fetchEmailBatchStatus(batchId);
+      if (statusRes.ok && statusRes.batch) {
+        setActiveBatch(statusRes.batch);
+      } else if (!statusRes.ok) {
+        setNotice({ type: "error", text: statusRes.error ?? "Unable to refresh batch status." });
+      }
+    } finally {
+      setRefreshingBatch(false);
+    }
   };
 
   return (
@@ -284,39 +363,65 @@ export default function GuestsPage() {
           </button>
           <button
             type="button"
-            onClick={() => {
-              const res = sendBulkInvites();
-              setNotice({
-                type: "success",
-                text: `Queued ${res.queuedCount} email invitation(s)${
-                  res.skippedNoEmail > 0
-                    ? ` (${res.skippedNoEmail} guest(s) have no email; share via WhatsApp instead)`
-                    : ""
-                }.`,
-              });
+            disabled={bulkBusy !== null}
+            onClick={async () => {
+              setBulkBusy("invites");
+              try {
+                const res = await sendBulkInvites();
+                if (!res.ok) {
+                  setNotice({ type: "error", text: res.error ?? "Unable to queue bulk invitations." });
+                  return;
+                }
+                setNotice({
+                  type: "success",
+                  text: `Queued ${res.queuedCount} email invitation(s)${
+                    res.skippedNoEmail > 0
+                      ? ` (${res.skippedNoEmail} guest(s) have no email; share via WhatsApp instead)`
+                      : ""
+                  }.`,
+                });
+                if (res.batchId && res.queuedCount > 0) {
+                  void handleRefreshBatch(res.batchId);
+                }
+              } finally {
+                setBulkBusy(null);
+              }
             }}
-            className="min-h-[44px] whitespace-nowrap inline-flex items-center gap-2 rounded-full border border-[#D8CEC2] bg-white hover:bg-[#FAF8F5] px-4 text-xs font-medium text-[#18181B] cursor-pointer"
+            className="min-h-[44px] whitespace-nowrap inline-flex items-center gap-2 rounded-full border border-[#D8CEC2] bg-white hover:bg-[#FAF8F5] disabled:opacity-60 px-4 text-xs font-medium text-[#18181B] cursor-pointer"
           >
             <Send className="w-3.5 h-3.5 text-[#7C2D36]" />
-            Send Bulk Invites
+            {bulkBusy === "invites" ? "Queueing..." : "Send Bulk Invites"}
           </button>
           <button
             type="button"
-            onClick={() => {
-              const res = sendPendingReminders();
-              setNotice({
-                type: "success",
-                text: `Sent ${res.queuedCount} RSVP reminder(s)${
-                  res.skippedNoEmail > 0
-                    ? ` (${res.skippedNoEmail} pending guest(s) have no email)`
-                    : ""
-                }.`,
-              });
+            disabled={bulkBusy !== null}
+            onClick={async () => {
+              setBulkBusy("reminders");
+              try {
+                const res = await sendPendingReminders();
+                if (!res.ok) {
+                  setNotice({ type: "error", text: res.error ?? "Unable to queue reminders." });
+                  return;
+                }
+                setNotice({
+                  type: "success",
+                  text: `Queued ${res.queuedCount} RSVP reminder(s)${
+                    res.skippedNoEmail > 0
+                      ? ` (${res.skippedNoEmail} pending guest(s) have no email)`
+                      : ""
+                  }.`,
+                });
+                if (res.batchId && res.queuedCount > 0) {
+                  void handleRefreshBatch(res.batchId);
+                }
+              } finally {
+                setBulkBusy(null);
+              }
             }}
-            className="min-h-[44px] whitespace-nowrap inline-flex items-center gap-2 rounded-full border border-[#D8CEC2] bg-white hover:bg-[#FAF8F5] px-4 text-xs font-medium text-[#18181B] cursor-pointer"
+            className="min-h-[44px] whitespace-nowrap inline-flex items-center gap-2 rounded-full border border-[#D8CEC2] bg-white hover:bg-[#FAF8F5] disabled:opacity-60 px-4 text-xs font-medium text-[#18181B] cursor-pointer"
           >
             <BellRing className="w-3.5 h-3.5 text-[#B8863B]" />
-            Send Reminders
+            {bulkBusy === "reminders" ? "Queueing..." : "Send Reminders"}
           </button>
           <button
             type="button"
@@ -348,6 +453,51 @@ export default function GuestsPage() {
           >
             Dismiss
           </button>
+        </div>
+      )}
+
+      {activeBatch && isAuthenticated && (
+        <div className="rounded-xl border border-[#E7E2DA] bg-white px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div className="space-y-0.5 tabular-nums">
+            <p className="font-semibold text-[#18181B]">
+              Email Campaign Queue ({activeBatch.completed ? "Completed" : "In Progress"})
+            </p>
+            <p className="text-[#57534E]">
+              Total {activeBatch.total} · Sent {activeBatch.sent} · Pending{" "}
+              {activeBatch.pending + activeBatch.processing} · Failed {activeBatch.failed}
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={refreshingBatch}
+              onClick={() => handleRefreshBatch(activeBatch.batchId)}
+              className="min-h-[36px] inline-flex items-center gap-1.5 rounded-full border border-[#D8CEC2] bg-[#FAF8F5] px-3 font-medium text-[#18181B] disabled:opacity-60 cursor-pointer"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${refreshingBatch ? "animate-spin" : ""}`} />
+              Refresh Status
+            </button>
+            {activeBatch.failed > 0 && (
+              <button
+                type="button"
+                onClick={async () => {
+                  const res = await retryEmailBatch(activeBatch.batchId);
+                  if (!res.ok) {
+                    setNotice({ type: "error", text: res.error ?? "Unable to retry failed jobs." });
+                    return;
+                  }
+                  setNotice({
+                    type: "success",
+                    text: `Requeued ${res.requeuedCount ?? 0} failed email(s).`,
+                  });
+                  void handleRefreshBatch(activeBatch.batchId);
+                }}
+                className="min-h-[36px] rounded-full bg-[#7C2D36] px-3.5 font-medium text-[#FAF8F5] cursor-pointer"
+              >
+                Retry Failed
+              </button>
+            )}
+          </div>
         </div>
       )}
 
@@ -563,52 +713,81 @@ export default function GuestsPage() {
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
                     <button
                       type="button"
-                      onClick={() => {
-                        const res = sendSingleInvite(guest.id);
-                        setNotice(
-                          res.ok
-                            ? { type: "success", text: `Invitation emailed to ${guest.name}.` }
-                            : { type: "error", text: res.error ?? "Unable to send email." }
-                        );
+                      disabled={busyGuestId === guest.id}
+                      onClick={async () => {
+                        setBusyGuestId(guest.id);
+                        try {
+                          const res = await sendSingleInvite(guest.id);
+                          setNotice(
+                            res.ok
+                              ? { type: "success", text: `Invitation emailed to ${guest.name}.` }
+                              : { type: "error", text: res.error ?? "Unable to send email." }
+                          );
+                        } finally {
+                          setBusyGuestId(null);
+                        }
                       }}
-                      className="min-h-[38px] inline-flex items-center gap-1.5 rounded-full border border-[#D8CEC2] bg-[#FAF8F5] hover:bg-[#F3EFE8] px-3.5 text-xs font-medium text-[#18181B] cursor-pointer"
+                      className="min-h-[38px] inline-flex items-center gap-1.5 rounded-full border border-[#D8CEC2] bg-[#FAF8F5] hover:bg-[#F3EFE8] disabled:opacity-60 px-3.5 text-xs font-medium text-[#18181B] cursor-pointer"
                     >
                       <Mail className="w-3.5 h-3.5 text-[#7C2D36]" />
-                      {guest.invitation.sentAt ? "Resend Email" : "Send Email"}
+                      {busyGuestId === guest.id
+                        ? "Working..."
+                        : guest.invitation.sentAt
+                        ? "Resend Email"
+                        : "Send Email"}
                     </button>
 
                     {guest.rsvp.status === "PENDING" && guest.invitation.sentAt && (
                       <button
                         type="button"
-                        onClick={() => {
-                          const res = sendSingleReminder(guest.id);
-                          setNotice(
-                            res.ok
-                              ? { type: "success", text: `Reminder emailed to ${guest.name}.` }
-                              : { type: "error", text: res.error ?? "Unable to send reminder." }
-                          );
+                        disabled={busyGuestId === guest.id}
+                        onClick={async () => {
+                          setBusyGuestId(guest.id);
+                          try {
+                            const res = await sendSingleReminder(guest.id);
+                            setNotice(
+                              res.ok
+                                ? { type: "success", text: `Reminder emailed to ${guest.name}.` }
+                                : { type: "error", text: res.error ?? "Unable to send reminder." }
+                            );
+                          } finally {
+                            setBusyGuestId(null);
+                          }
                         }}
-                        className="min-h-[38px] inline-flex items-center gap-1.5 rounded-full border border-[#D8CEC2] bg-[#FAF8F5] hover:bg-[#F3EFE8] px-3.5 text-xs font-medium text-[#18181B] cursor-pointer"
+                        className="min-h-[38px] inline-flex items-center gap-1.5 rounded-full border border-[#D8CEC2] bg-[#FAF8F5] hover:bg-[#F3EFE8] disabled:opacity-60 px-3.5 text-xs font-medium text-[#18181B] cursor-pointer"
                       >
                         <BellRing className="w-3.5 h-3.5 text-[#B8863B]" />
                         Remind
                       </button>
                     )}
 
-                    <a
-                      href={whatsappUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="min-h-[38px] inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 px-3.5 text-xs font-medium text-[#166534]"
-                    >
-                      <MessageCircle className="w-3.5 h-3.5" />
-                      Share on WhatsApp
-                    </a>
+                    {isAuthenticated ? (
+                      <button
+                        type="button"
+                        disabled={busyGuestId === guest.id}
+                        onClick={() => handleOpenInvitationLink(guest, "whatsapp")}
+                        className="min-h-[38px] inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 disabled:opacity-60 px-3.5 text-xs font-medium text-[#166534] cursor-pointer"
+                      >
+                        <MessageCircle className="w-3.5 h-3.5" />
+                        Share on WhatsApp
+                      </button>
+                    ) : (
+                      <a
+                        href={whatsappUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="min-h-[38px] inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 px-3.5 text-xs font-medium text-[#166534]"
+                      >
+                        <MessageCircle className="w-3.5 h-3.5" />
+                        Share on WhatsApp
+                      </a>
+                    )}
 
                     <button
                       type="button"
+                      disabled={busyGuestId === guest.id}
                       onClick={() => handleCopyInvite(guest)}
-                      className="min-h-[38px] inline-flex items-center gap-1.5 rounded-full border border-[#E7E2DA] bg-white hover:bg-[#FAF8F5] px-3 text-xs font-medium text-[#57534E] cursor-pointer"
+                      className="min-h-[38px] inline-flex items-center gap-1.5 rounded-full border border-[#E7E2DA] bg-white hover:bg-[#FAF8F5] disabled:opacity-60 px-3 text-xs font-medium text-[#57534E] cursor-pointer"
                     >
                       {copiedId === guest.id ? (
                         <Check className="w-3.5 h-3.5 text-[#166534]" />
@@ -618,14 +797,26 @@ export default function GuestsPage() {
                       {copiedId === guest.id ? "Copied" : "Copy Link"}
                     </button>
 
-                    <Link
-                      href={`/invite/${guest.inviteToken}`}
-                      target="_blank"
-                      className="min-h-[38px] inline-flex items-center gap-1 rounded-full border border-[#E7E2DA] bg-white hover:bg-[#FAF8F5] px-3 text-xs font-medium text-[#7C2D36]"
-                    >
-                      Preview
-                      <ExternalLink className="w-3 h-3" />
-                    </Link>
+                    {isAuthenticated ? (
+                      <button
+                        type="button"
+                        disabled={busyGuestId === guest.id}
+                        onClick={() => handleOpenInvitationLink(guest, "preview")}
+                        className="min-h-[38px] inline-flex items-center gap-1 rounded-full border border-[#E7E2DA] bg-white hover:bg-[#FAF8F5] disabled:opacity-60 px-3 text-xs font-medium text-[#7C2D36] cursor-pointer"
+                      >
+                        Preview
+                        <ExternalLink className="w-3 h-3" />
+                      </button>
+                    ) : (
+                      <Link
+                        href={`/invite/${guest.inviteToken}`}
+                        target="_blank"
+                        className="min-h-[38px] inline-flex items-center gap-1 rounded-full border border-[#E7E2DA] bg-white hover:bg-[#FAF8F5] px-3 text-xs font-medium text-[#7C2D36]"
+                      >
+                        Preview
+                        <ExternalLink className="w-3 h-3" />
+                      </Link>
+                    )}
 
                     <button
                       type="button"
@@ -638,12 +829,22 @@ export default function GuestsPage() {
 
                     <button
                       type="button"
-                      onClick={() => {
-                        deleteGuest(guest.id);
-                        setNotice({ type: "success", text: `Removed ${guest.name} from guest list.` });
+                      disabled={busyGuestId === guest.id}
+                      onClick={async () => {
+                        setBusyGuestId(guest.id);
+                        try {
+                          const res = await deleteGuest(guest.id);
+                          setNotice(
+                            res.ok
+                              ? { type: "success", text: `Removed ${guest.name} from guest list.` }
+                              : { type: "error", text: res.error ?? "Unable to remove guest." }
+                          );
+                        } finally {
+                          setBusyGuestId(null);
+                        }
                       }}
                       aria-label={`Delete ${guest.name}`}
-                      className="min-h-[38px] min-w-[38px] inline-flex items-center justify-center rounded-xl border border-[#E7E2DA] bg-[#FAF8F5] hover:bg-red-50 text-[#57534E] hover:text-[#991B1B] cursor-pointer"
+                      className="min-h-[38px] min-w-[38px] inline-flex items-center justify-center rounded-xl border border-[#E7E2DA] bg-[#FAF8F5] hover:bg-red-50 text-[#57534E] hover:text-[#991B1B] disabled:opacity-60 cursor-pointer"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -816,9 +1017,14 @@ export default function GuestsPage() {
                 </button>
                 <button
                   type="submit"
-                  className="min-h-[44px] rounded-full bg-[#7C2D36] hover:bg-[#63222A] px-6 text-sm font-medium text-[#FAF8F5] cursor-pointer"
+                  disabled={savingGuest}
+                  className="min-h-[44px] rounded-full bg-[#7C2D36] hover:bg-[#63222A] disabled:opacity-60 px-6 text-sm font-medium text-[#FAF8F5] cursor-pointer"
                 >
-                  {editingGuest ? "Save Guest" : "Add Guest"}
+                  {savingGuest
+                    ? "Saving..."
+                    : editingGuest
+                    ? "Save Guest"
+                    : "Add Guest"}
                 </button>
               </div>
             </form>
@@ -924,7 +1130,7 @@ export default function GuestsPage() {
                             [key]: Number(e.target.value),
                           }))
                         }
-                        className="w-full h-[38px] rounded-xl border border-[#D8CEC2] bg-white px-2.5 text-xs text-[#18181B] leading-[36px] whitespace-nowrap overflow-hidden text-ellipsis"
+                        className="w-full h-[38px] rounded-xl border border-[#D8CEC2] bg-white pl-2.5 pr-2 text-xs text-[#18181B] leading-[36px] whitespace-nowrap overflow-hidden text-ellipsis"
                       >
                         {allowSkip ? (
                           <option value={-1}>Skip / None</option>
@@ -1011,13 +1217,16 @@ export default function GuestsPage() {
               <button
                 type="button"
                 disabled={
+                  importingCsv ||
                   Boolean(csvParsed.headerError) ||
                   csvParsed.rows.filter((r) => !r.error).length === 0
                 }
                 onClick={handleConfirmCsvImport}
                 className="min-h-[44px] rounded-full bg-[#7C2D36] hover:bg-[#63222A] disabled:opacity-50 px-6 text-sm font-medium text-[#FAF8F5] cursor-pointer"
               >
-                Import {csvParsed.rows.filter((r) => !r.error).length} Valid Guest(s)
+                {importingCsv
+                  ? "Importing..."
+                  : `Import ${csvParsed.rows.filter((r) => !r.error).length} Valid Guest(s)`}
               </button>
             </div>
           </div>

@@ -7,7 +7,7 @@ Live progress tracker for **Make My Marriage** alongside the architecture docs i
 - **Product & Technical Design (`docs/`):** Complete
 - **Interactive Frontend Workspace & Public Guest Portal (`src/`):** Complete (client-side `localStorage` persistence seeded with Sumit & Princi demo wedding)
 - **Authentication, Sessions & Wedding Onboarding (`Phase 1A`):** Complete (MongoDB + Mongoose models, `scrypt` hashing, HTTP-only `mmm_session` cookies, `/onboarding`, `/signup`, `/login`, `/create-wedding`, `/forgot-password`, `/reset-password`)
-- **Workspace Domain APIs (`Phase 1B`):** In progress — **Slice 1 complete** (MongoDB persistence for Wedding Profile, Settings, Website Builder, Gallery/Livestream settings, Events CRUD with transactional cascade delete, and SSR Public Website `/w/[slug]`); Slices 2–4 (`Tasks`, `Guests`, `Expenses`, `Vendors`, `Members`) staged next
+- **Workspace Domain APIs (`Phase 1B`):** In progress — **Slices 1 & 2 complete** (MongoDB persistence for Wedding Profile, Settings, Website Builder, Gallery/Livestream settings, Events CRUD with transactional cascade delete, SSR Public Website `/w/[slug]`, Guests CRUD + CSV Import, Zero-Login `/invite/[token]` RSVP, and Resend + `EmailJob` email invitations); remaining slices (`Tasks`, `Expenses`, `Vendors`, `Members`) staged next
 
 ---
 
@@ -72,10 +72,21 @@ Live progress tracker for **Make My Marriage** alongside the architecture docs i
 - Updated `WeddingOnboarding`, `/settings`, `/events`, `/website`, `/livestream`, and `/photos` to await MongoDB persistence, show server errors/saving states, render real delete-impact previews, and surface the Phase 2 Cloudflare R2 notice on authenticated cover uploads.
 - Verified with `npm run db:sync-indexes`, `npm run build`, `npm run typecheck`, and end-to-end headless browser QA across desktop (`1280x800`) and mobile (`375x812`) viewports.
 
+### 10. Phase 1B Slice 2: Guests, Zero-Login RSVP & Resend Email Delivery
+- Installed the `resend` SDK (`package.json`), added the `EmailJob` Mongoose model (`src/models/EmailJob.ts`) with idempotency, batch tracking, retry backoff, and 30-day TTL indexes, and synchronized all 14 models in `scripts/sync-indexes.ts` (`npm run db:sync-indexes`).
+- Built `src/modules/email/resend.ts` with `RESEND_API_KEY` / `EMAIL_FROM` configuration checks (`EMAIL_NOT_CONFIGURED`), HTML escaping, Warm Editorial wedding invitation and RSVP reminder HTML/text templates, and safe provider error mapping.
+- Added Zod validation schemas (`src/lib/validation/guests.ts`) and domain services (`src/modules/guest/service.ts`) covering:
+  - Guest CRUD (`GET/POST /api/guests`, `GET/PATCH/DELETE /api/guests/[guestId]`, `GET /api/guests/rsvp-summary`) enforcing ceremony ownership, omitting `inviteToken`/`emailNormalized` from collection projections, enforcing `maxGuests >= attendingCount` (`409 CONFLICT`), and cancelling pending `EmailJob` rows on deletion.
+  - CSV bulk import (`POST /api/guests/import`) deduplicating emails per wedding and returning row-level skip reasons.
+  - On-demand private invite link lookup (`GET /api/guests/[guestId]/invitation-link`), synchronous single sends (`POST /api/guests/[guestId]/send-invite`, `/send-reminder`), bulk `EmailJob` queueing (`POST /api/guests/send-invites-bulk`, `/send-reminders`), batch status/retry endpoints (`GET /api/email-batches/[batchId]`, `POST /api/email-batches/[batchId]/retry-failed`), and `CRON_SECRET`-authenticated worker (`GET /api/internal/jobs/email`).
+  - Zero-login guest portal (`GET /api/public/invite/[token]`, `PUT /api/public/invite/[token]/rsvp`, SSR `/invite/[token]` + `PublicGuestInviteView.tsx`) with `invitation.openedAt` tracking, MongoDB rate limits, `noindex, nofollow` metadata, atomic `1..maxGuests` RSVP updates, and demo fallback.
+- Migrated `WorkspaceProvider` (`src/lib/workspace/store.tsx`) and `/guests` (`src/app/(dashboard)/guests/page.tsx`) to persist guests in MongoDB, surface Resend errors and bulk campaign queue progress, and preserve demo mode on `localStorage`.
+- Verified with `npm run db:sync-indexes`, `npm run build`, `npm run typecheck`, and end-to-end live browser QA across `/guests` and `/invite/[token]` at `1280x800` and `375x812`.
+
 ---
 
 ## Staged Next Milestones
 
-- **Remaining Domain APIs (`Phase 1B Slices 2–4`):** Implement `/api/tasks/*`, `/api/guests/*`, `/api/expenses/*`, `/api/vendors/*`, `/api/members/*`, and `/api/public/invite/[token]`, and migrate the remaining workspace tabs off `localStorage`.
-- **Cloudflare R2 & Email Delivery (`Phase 2`):** Add R2 presigned photo uploads (`MAX_PHOTO_SIZE_BYTES = 15 MB`) and Resend transactional emails for member invites, guest invitations, and reminders.
+- **Remaining Domain APIs (`Phase 1B Slices 3–4`):** Implement `/api/tasks/*`, `/api/expenses/*`, `/api/vendors/*`, and `/api/members/*` (plus Resend member invites/password resets), and migrate the remaining workspace tabs off `localStorage`.
+- **Cloudflare R2 & Media Uploads (`Phase 2`):** Add R2 presigned photo uploads (`MAX_PHOTO_SIZE_BYTES = 15 MB`) for `/photos`, `/g/[token]`, and wedding/event cover images.
 - **Live Vendor Search & Verification (`Phase 3`):** Wire Google Places API proxy behind `/api/weddings/[id]/vendors/search`, add API/integration test coverage, and complete production deployment checks.

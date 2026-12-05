@@ -23,6 +23,7 @@ import type {
 import { createAuthenticatedWeddingState, createInitialWorkspaceState } from "./seed";
 import { formatInrFromPaise } from "@/lib/format/inr";
 import {
+  buildWhatsAppShareUrl,
   createCapabilityToken,
   createId,
   createPhotoRecord,
@@ -159,20 +160,47 @@ interface WorkspaceContextValue {
     maxGuests: number;
     invitedEventIds: string[];
     notes: string;
-  }) => void;
+  }) => Promise<ActionResult>;
   updateGuest: (
     guestId: string,
     patch: Partial<Pick<WeddingGuest, "name" | "email" | "phone" | "maxGuests" | "invitedEventIds" | "notes">>
-  ) => ActionResult;
-  deleteGuest: (guestId: string) => void;
+  ) => Promise<ActionResult>;
+  deleteGuest: (guestId: string) => Promise<ActionResult>;
   importGuestsFromCsv: (
     rows: ParsedGuestCsvRow[],
     defaultEventIds: string[]
-  ) => { createdCount: number; skippedCount: number };
-  sendSingleInvite: (guestId: string) => ActionResult;
-  sendSingleReminder: (guestId: string) => ActionResult;
-  sendBulkInvites: (guestIds?: string[]) => { queuedCount: number; skippedNoEmail: number };
-  sendPendingReminders: (guestIds?: string[]) => { queuedCount: number; skippedNoEmail: number };
+  ) => Promise<{
+    ok: boolean;
+    error?: string;
+    createdCount: number;
+    skippedCount: number;
+  }>;
+  getGuestInvitationLink: (guestId: string) => Promise<
+    ActionResult & { invitationUrl?: string; whatsappShareUrl?: string }
+  >;
+  sendSingleInvite: (guestId: string) => Promise<ActionResult>;
+  sendSingleReminder: (guestId: string) => Promise<ActionResult>;
+  sendBulkInvites: (guestIds?: string[]) => Promise<
+    ActionResult & { batchId?: string; queuedCount: number; skippedNoEmail: number }
+  >;
+  sendPendingReminders: (guestIds?: string[]) => Promise<
+    ActionResult & { batchId?: string; queuedCount: number; skippedNoEmail: number }
+  >;
+  fetchEmailBatchStatus: (batchId: string) => Promise<
+    ActionResult & {
+      batch?: {
+        batchId: string;
+        total: number;
+        pending: number;
+        processing: number;
+        sent: number;
+        failed: number;
+        cancelled: number;
+        completed: boolean;
+      };
+    }
+  >;
+  retryEmailBatch: (batchId: string) => Promise<ActionResult & { requeuedCount?: number }>;
   markInviteOpened: (inviteToken: string) => void;
   submitGuestRsvp: (
     inviteToken: string,
@@ -316,8 +344,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const applyAuthenticatedContext = useCallback(
-    (params: ServerWorkspaceAuth & { events?: WeddingEvent[] }) => {
-      const { user, membership, wedding, events } = params;
+    (params: ServerWorkspaceAuth & { events?: WeddingEvent[]; guests?: WeddingGuest[] }) => {
+      const { user, membership, wedding, events, guests } = params;
       const weddingStorageKey = `${STORAGE_KEY}_${wedding.id}`;
       setAuthUser(user);
       setStorageKey(weddingStorageKey);
@@ -349,6 +377,12 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
           events: sortEventsChronologically(events),
         };
       }
+      if (guests) {
+        resolvedState = {
+          ...resolvedState,
+          guests,
+        };
+      }
       try {
         const cachedRaw = window.localStorage.getItem(weddingStorageKey);
         if (cachedRaw) {
@@ -357,9 +391,10 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
             const hasMember = parsed.members.some((m) => m.id === user.id);
             resolvedState = {
               ...parsed,
-              // Wedding config and events are authoritative from MongoDB in Slice 1
+              // Wedding, events, and guests are authoritative from MongoDB
               wedding: resolvedState.wedding,
               events: sortEventsChronologically(events ?? []),
+              guests: guests ?? [],
               members: hasMember
                 ? parsed.members.map((m) =>
                     m.id === user.id
@@ -411,10 +446,11 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       setAuthUser(user);
 
       if (wedding && membership) {
-        const [shareInfoRes, currentWeddingRes, eventsRes] = await Promise.all([
+        const [shareInfoRes, currentWeddingRes, eventsRes, guestsRes] = await Promise.all([
           apiRequest<{ galleryUrl?: string }>("/api/photos/share-info"),
           apiRequest<{ wedding: ServerWorkspaceAuth["wedding"] }>("/api/weddings/current"),
           apiRequest<{ items: WeddingEvent[] }>("/api/events"),
+          apiRequest<{ items: WeddingGuest[] }>("/api/guests"),
         ]);
 
         const fetchedGalleryUrl =
@@ -425,6 +461,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
           ? currentWeddingRes.data.wedding
           : wedding;
         const authoritativeEvents = eventsRes.ok ? eventsRes.data.items : [];
+        const authoritativeGuests = guestsRes.ok ? guestsRes.data.items : [];
 
         setAuthenticatedGalleryUrl(fetchedGalleryUrl);
         applyAuthenticatedContext({
@@ -432,6 +469,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
           membership,
           wedding: authoritativeWedding,
           events: authoritativeEvents,
+          guests: authoritativeGuests,
         });
       } else {
         setAuthenticatedGalleryUrl(null);
@@ -1175,14 +1213,35 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const addGuest = useCallback(
-    (input: {
+    async (input: {
       name: string;
       email: string | null;
       phone: string | null;
       maxGuests: number;
       invitedEventIds: string[];
       notes: string;
-    }) => {
+    }): Promise<ActionResult> => {
+      if (authUser) {
+        const res = await apiRequest<{ guest: WeddingGuest }>("/api/guests", {
+          method: "POST",
+          body: JSON.stringify({
+            name: input.name.trim(),
+            email: input.email?.trim() || null,
+            phone: input.phone?.trim() || null,
+            maxGuests: Math.max(1, Math.floor(input.maxGuests)),
+            invitedEventIds: input.invitedEventIds,
+            notes: input.notes.trim() || null,
+          }),
+        });
+        if (!res.ok) return { ok: false, error: res.error };
+
+        setState((prev) => ({
+          ...prev,
+          guests: [...prev.guests, res.data.guest].sort((a, b) => a.name.localeCompare(b.name)),
+        }));
+        return { ok: true };
+      }
+
       const guest: WeddingGuest = {
         id: createId("gst"),
         name: input.name.trim(),
@@ -1210,17 +1269,18 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         ...prev,
         guests: [...prev.guests, guest].sort((a, b) => a.name.localeCompare(b.name)),
       }));
+      return { ok: true };
     },
-    []
+    [authUser]
   );
 
   const updateGuest = useCallback(
-    (
+    async (
       guestId: string,
       patch: Partial<
         Pick<WeddingGuest, "name" | "email" | "phone" | "maxGuests" | "invitedEventIds" | "notes">
       >
-    ): ActionResult => {
+    ): Promise<ActionResult> => {
       const target = state.guests.find((g) => g.id === guestId);
       if (!target) return { ok: false, error: "Guest not found." };
 
@@ -1235,6 +1295,32 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         };
       }
 
+      if (authUser) {
+        const res = await apiRequest<{ guest: WeddingGuest }>(`/api/guests/${guestId}`, {
+          method: "PATCH",
+          body: JSON.stringify({
+            ...(patch.name !== undefined ? { name: patch.name.trim() } : {}),
+            ...(patch.email !== undefined ? { email: patch.email?.trim() || null } : {}),
+            ...(patch.phone !== undefined ? { phone: patch.phone?.trim() || null } : {}),
+            ...(patch.maxGuests !== undefined ? { maxGuests: patch.maxGuests } : {}),
+            ...(patch.invitedEventIds !== undefined
+              ? { invitedEventIds: patch.invitedEventIds }
+              : {}),
+            ...(patch.notes !== undefined ? { notes: patch.notes?.trim() || null } : {}),
+            ...(typeof target.version === "number" ? { version: target.version } : {}),
+          }),
+        });
+        if (!res.ok) return { ok: false, error: res.error };
+
+        setState((prev) => ({
+          ...prev,
+          guests: prev.guests
+            .map((g) => (g.id === guestId ? res.data.guest : g))
+            .sort((a, b) => a.name.localeCompare(b.name)),
+        }));
+        return { ok: true };
+      }
+
       setState((prev) => ({
         ...prev,
         guests: prev.guests
@@ -1243,18 +1329,86 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       }));
       return { ok: true };
     },
-    [state.guests]
+    [authUser, state.guests]
   );
 
-  const deleteGuest = useCallback((guestId: string) => {
-    setState((prev) => ({
-      ...prev,
-      guests: prev.guests.filter((g) => g.id !== guestId),
-    }));
-  }, []);
+  const deleteGuest = useCallback(
+    async (guestId: string): Promise<ActionResult> => {
+      if (authUser) {
+        const res = await apiRequest<{ deleted: boolean }>(`/api/guests/${guestId}`, {
+          method: "DELETE",
+        });
+        if (!res.ok) return { ok: false, error: res.error };
+      }
+
+      setState((prev) => ({
+        ...prev,
+        guests: prev.guests.filter((g) => g.id !== guestId),
+      }));
+      return { ok: true };
+    },
+    [authUser]
+  );
 
   const importGuestsFromCsv = useCallback(
-    (rows: ParsedGuestCsvRow[], defaultEventIds: string[]) => {
+    async (rows: ParsedGuestCsvRow[], defaultEventIds: string[]) => {
+      if (authUser) {
+        const validRows = rows
+          .filter((r) => !r.error)
+          .map((r) => ({
+            name: r.name,
+            email: r.email,
+            phone: r.phone,
+            maxGuests: r.maxGuests,
+            notes: "Imported via CSV",
+          }));
+        const clientSkipped = rows.length - validRows.length;
+
+        if (validRows.length === 0) {
+          return {
+            ok: false,
+            error: "No valid guest rows found to import.",
+            createdCount: 0,
+            skippedCount: clientSkipped,
+          };
+        }
+
+        const res = await apiRequest<{
+          createdCount: number;
+          skippedCount: number;
+          guests: WeddingGuest[];
+        }>("/api/guests/import", {
+          method: "POST",
+          body: JSON.stringify({
+            rows: validRows,
+            defaultEventIds,
+          }),
+        });
+        if (!res.ok) {
+          return {
+            ok: false,
+            error: res.error,
+            createdCount: 0,
+            skippedCount: rows.length,
+          };
+        }
+
+        if (res.data.guests.length > 0) {
+          setState((prev) => ({
+            ...prev,
+            guests: [...prev.guests, ...res.data.guests].sort((a, b) =>
+              a.name.localeCompare(b.name)
+            ),
+          }));
+        }
+
+        return {
+          ok: true,
+          createdCount: res.data.createdCount,
+          skippedCount: clientSkipped + res.data.skippedCount,
+        };
+      }
+
       const existingEmails = new Set(
         state.guests
           .map((g) => g.email?.trim().toLowerCase())
@@ -1309,17 +1463,67 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         }));
       }
 
-      return { createdCount, skippedCount };
+      return { ok: true, createdCount, skippedCount };
     },
-    [state.guests]
+    [authUser, state.guests]
+  );
+
+  const getGuestInvitationLink = useCallback(
+    async (guestId: string) => {
+      if (authUser) {
+        const res = await apiRequest<{
+          invitationUrl: string;
+          whatsappShareUrl: string;
+        }>(`/api/guests/${guestId}/invitation-link`);
+        if (!res.ok) {
+          return { ok: false, error: res.error };
+        }
+        return {
+          ok: true,
+          invitationUrl: res.data.invitationUrl,
+          whatsappShareUrl: res.data.whatsappShareUrl,
+        };
+      }
+
+      const target = state.guests.find((g) => g.id === guestId);
+      if (!target) return { ok: false, error: "Guest not found." };
+
+      const origin =
+        typeof window !== "undefined" ? window.location.origin : "http://localhost:3000";
+      const invitationUrl = `${origin}/invite/${target.inviteToken}`;
+      const whatsappShareUrl = buildWhatsAppShareUrl(
+        target.name,
+        state.wedding.title,
+        invitationUrl
+      );
+      return { ok: true, invitationUrl, whatsappShareUrl };
+    },
+    [authUser, state.guests, state.wedding.title]
   );
 
   const sendSingleInvite = useCallback(
-    (guestId: string): ActionResult => {
+    async (guestId: string): Promise<ActionResult> => {
       const target = state.guests.find((g) => g.id === guestId);
       if (!target) return { ok: false, error: "Guest not found." };
       if (!target.email) {
-        return { ok: false, error: "This guest has no email address. Use Share on WhatsApp instead." };
+        return {
+          ok: false,
+          error: "This guest has no email address. Use Share on WhatsApp instead.",
+        };
+      }
+
+      if (authUser) {
+        const res = await apiRequest<{ guest: WeddingGuest }>(
+          `/api/guests/${guestId}/send-invite`,
+          { method: "POST" }
+        );
+        if (!res.ok) return { ok: false, error: res.error };
+
+        setState((prev) => ({
+          ...prev,
+          guests: prev.guests.map((g) => (g.id === guestId ? res.data.guest : g)),
+        }));
+        return { ok: true };
       }
 
       const now = new Date().toISOString();
@@ -1340,11 +1544,11 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       }));
       return { ok: true };
     },
-    [state.guests]
+    [authUser, state.guests]
   );
 
   const sendSingleReminder = useCallback(
-    (guestId: string): ActionResult => {
+    async (guestId: string): Promise<ActionResult> => {
       const target = state.guests.find((g) => g.id === guestId);
       if (!target) return { ok: false, error: "Guest not found." };
       if (!target.email) {
@@ -1352,6 +1556,20 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       }
       if (target.rsvp.status !== "PENDING") {
         return { ok: false, error: "Reminders are only sent to Pending RSVP guests." };
+      }
+
+      if (authUser) {
+        const res = await apiRequest<{ guest: WeddingGuest }>(
+          `/api/guests/${guestId}/send-reminder`,
+          { method: "POST" }
+        );
+        if (!res.ok) return { ok: false, error: res.error };
+
+        setState((prev) => ({
+          ...prev,
+          guests: prev.guests.map((g) => (g.id === guestId ? res.data.guest : g)),
+        }));
+        return { ok: true };
       }
 
       const now = new Date().toISOString();
@@ -1372,11 +1590,39 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       }));
       return { ok: true };
     },
-    [state.guests]
+    [authUser, state.guests]
   );
 
   const sendBulkInvites = useCallback(
-    (guestIds?: string[]) => {
+    async (guestIds?: string[]) => {
+      if (authUser) {
+        const res = await apiRequest<{
+          batchId: string;
+          queuedCount: number;
+          skippedNoEmailCount: number;
+        }>("/api/guests/send-invites-bulk", {
+          method: "POST",
+          body: JSON.stringify({
+            scope: guestIds && guestIds.length > 0 ? "SELECTED" : "ALL_UNSENT",
+            ...(guestIds && guestIds.length > 0 ? { guestIds } : {}),
+          }),
+        });
+        if (!res.ok) {
+          return {
+            ok: false,
+            error: res.error,
+            queuedCount: 0,
+            skippedNoEmail: 0,
+          };
+        }
+        return {
+          ok: true,
+          batchId: res.data.batchId,
+          queuedCount: res.data.queuedCount,
+          skippedNoEmail: res.data.skippedNoEmailCount,
+        };
+      }
+
       const now = new Date().toISOString();
       const selectedSet = guestIds ? new Set(guestIds) : null;
       const matchesInvite = (g: WeddingGuest) =>
@@ -1407,13 +1653,41 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         }));
       }
 
-      return { queuedCount, skippedNoEmail };
+      return { ok: true, queuedCount, skippedNoEmail };
     },
-    [state.guests]
+    [authUser, state.guests]
   );
 
   const sendPendingReminders = useCallback(
-    (guestIds?: string[]) => {
+    async (guestIds?: string[]) => {
+      if (authUser) {
+        const res = await apiRequest<{
+          batchId: string;
+          queuedCount: number;
+          skippedNoEmailCount: number;
+        }>("/api/guests/send-reminders", {
+          method: "POST",
+          body: JSON.stringify({
+            scope: guestIds && guestIds.length > 0 ? "SELECTED" : "ALL_PENDING_RSVP",
+            ...(guestIds && guestIds.length > 0 ? { guestIds } : {}),
+          }),
+        });
+        if (!res.ok) {
+          return {
+            ok: false,
+            error: res.error,
+            queuedCount: 0,
+            skippedNoEmail: 0,
+          };
+        }
+        return {
+          ok: true,
+          batchId: res.data.batchId,
+          queuedCount: res.data.queuedCount,
+          skippedNoEmail: res.data.skippedNoEmailCount,
+        };
+      }
+
       const now = new Date().toISOString();
       const selectedSet = guestIds ? new Set(guestIds) : null;
       const matchesReminder = (g: WeddingGuest) =>
@@ -1445,9 +1719,41 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         }));
       }
 
-      return { queuedCount, skippedNoEmail };
+      return { ok: true, queuedCount, skippedNoEmail };
     },
-    [state.guests]
+    [authUser, state.guests]
+  );
+
+  const fetchEmailBatchStatus = useCallback(
+    async (batchId: string) => {
+      if (!authUser) return { ok: false, error: "Demo mode sends immediately without batch queues." };
+      const res = await apiRequest<{
+        batchId: string;
+        total: number;
+        pending: number;
+        processing: number;
+        sent: number;
+        failed: number;
+        cancelled: number;
+        completed: boolean;
+      }>(`/api/email-batches/${encodeURIComponent(batchId)}`);
+      if (!res.ok) return { ok: false, error: res.error };
+      return { ok: true, batch: res.data };
+    },
+    [authUser]
+  );
+
+  const retryEmailBatch = useCallback(
+    async (batchId: string) => {
+      if (!authUser) return { ok: false, error: "Demo mode does not use queued batches." };
+      const res = await apiRequest<{ requeuedCount: number }>(
+        `/api/email-batches/${encodeURIComponent(batchId)}/retry-failed`,
+        { method: "POST" }
+      );
+      if (!res.ok) return { ok: false, error: res.error };
+      return { ok: true, requeuedCount: res.data.requeuedCount };
+    },
+    [authUser]
   );
 
   const markInviteOpened = useCallback((inviteToken: string) => {
@@ -1783,10 +2089,13 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       updateGuest,
       deleteGuest,
       importGuestsFromCsv,
+      getGuestInvitationLink,
       sendSingleInvite,
       sendSingleReminder,
       sendBulkInvites,
       sendPendingReminders,
+      fetchEmailBatchStatus,
+      retryEmailBatch,
       markInviteOpened,
       submitGuestRsvp,
       addExpense,
@@ -1831,10 +2140,13 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       updateGuest,
       deleteGuest,
       importGuestsFromCsv,
+      getGuestInvitationLink,
       sendSingleInvite,
       sendSingleReminder,
       sendBulkInvites,
       sendPendingReminders,
+      fetchEmailBatchStatus,
+      retryEmailBatch,
       markInviteOpened,
       submitGuestRsvp,
       addExpense,

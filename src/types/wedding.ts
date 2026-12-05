@@ -149,6 +149,7 @@ export interface WeddingGuest {
     updatedAt: string | null;
   };
   notes: string;
+  version?: number;
 }
 
 export interface WeddingExpense {

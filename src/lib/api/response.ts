@@ -39,6 +39,12 @@ export class ApiError extends Error {
   }
 }
 
+export const PUBLIC_INVITE_SECURITY_HEADERS: Record<string, string> = {
+  "Cache-Control": "no-store",
+  "X-Robots-Tag": "noindex, nofollow",
+  "Referrer-Policy": "no-referrer",
+};
+
 export function apiOk<T>(data: T, status = 200, headers?: Record<string, string>) {
   return NextResponse.json(
     { ok: true, data },
@@ -52,7 +58,7 @@ export function apiOk<T>(data: T, status = 200, headers?: Record<string, string>
   );
 }
 
-export function apiError(err: unknown) {
+export function apiError(err: unknown, headers?: Record<string, string>) {
   if (err instanceof ApiError) {
     return NextResponse.json(
       {
@@ -67,6 +73,7 @@ export function apiError(err: unknown) {
         status: err.status,
         headers: {
           "Cache-Control": "no-store",
+          ...headers,
           ...err.headers,
         },
       }
@@ -85,7 +92,7 @@ export function apiError(err: unknown) {
           },
         },
       },
-      { status: 400, headers: { "Cache-Control": "no-store" } }
+      { status: 400, headers: { "Cache-Control": "no-store", ...headers } }
     );
   }
 
@@ -100,7 +107,7 @@ export function apiError(err: unknown) {
         message: "Something went wrong on our end. Please try again.",
       },
     },
-    { status: 500, headers: { "Cache-Control": "no-store" } }
+    { status: 500, headers: { "Cache-Control": "no-store", ...headers } }
   );
 }
 
@@ -172,6 +179,21 @@ export function assertSameOrigin(request: NextRequest): void {
   const hostHeader = request.headers.get("host")?.trim();
   if (!hostHeader || hostHeader !== expectedHost) {
     throw new ApiError(403, "FORBIDDEN", "Invalid request host.");
+  }
+}
+
+/**
+ * Return trusted canonical base URL from APP_BASE_URL (never request Host headers).
+ */
+export function getAppBaseUrl(): string {
+  const configured = process.env.APP_BASE_URL?.trim();
+  if (!configured) {
+    return "http://localhost:3000";
+  }
+  try {
+    return new URL(configured).origin;
+  } catch {
+    throw new ApiError(500, "INTERNAL_ERROR", "Invalid APP_BASE_URL configuration.");
   }
 }
 

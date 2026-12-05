@@ -85,6 +85,7 @@ export interface WeddingProfile {
 
 export interface WeddingMember {
   id: string;
+  membershipId?: string;
   name: string;
   email: string;
   relation: string;
@@ -125,6 +126,7 @@ export interface WeddingTask {
   priority: TaskPriority;
   status: TaskStatus;
   completedAt: string | null;
+  version?: number;
 }
 
 export interface WeddingGuest {

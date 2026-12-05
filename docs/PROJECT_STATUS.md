@@ -7,7 +7,7 @@ Live progress tracker for **Make My Marriage** alongside the architecture docs i
 - **Product & Technical Design (`docs/`):** Complete
 - **Interactive Frontend Workspace & Public Guest Portal (`src/`):** Complete (client-side `localStorage` persistence seeded with Sumit & Princi demo wedding)
 - **Authentication, Sessions & Wedding Onboarding (`Phase 1A`):** Complete (MongoDB + Mongoose models, `scrypt` hashing, HTTP-only `mmm_session` cookies, `/onboarding`, `/signup`, `/login`, `/create-wedding`, `/forgot-password`, `/reset-password`)
-- **Workspace Domain APIs (`Phase 1B`):** In progress — **Slices 1 & 2 complete** (MongoDB persistence for Wedding Profile, Settings, Website Builder, Gallery/Livestream settings, Events CRUD with transactional cascade delete, SSR Public Website `/w/[slug]`, Guests CRUD + CSV Import, Zero-Login `/invite/[token]` RSVP, and Resend + `EmailJob` email invitations); remaining slices (`Tasks`, `Expenses`, `Vendors`, `Members`) staged next
+- **Workspace Domain APIs (`Phase 1B`):** Complete — **Slices 1–4 shipped** (MongoDB persistence for Wedding Profile, Settings, Website Builder, Gallery/Livestream settings, Events CRUD with transactional cascade delete, SSR Public Website `/w/[slug]`, Guests CRUD + CSV Import, Zero-Login `/invite/[token]` RSVP, Resend + `EmailJob` email invitations, Tasks CRUD, INR Expenses CRUD + category summary, Vendors CRUD + transactional delete, Family Member collaboration + `/accept-invite`, and Resend member invite & password reset emails)
 
 ---
 
@@ -83,10 +83,22 @@ Live progress tracker for **Make My Marriage** alongside the architecture docs i
 - Migrated `WorkspaceProvider` (`src/lib/workspace/store.tsx`) and `/guests` (`src/app/(dashboard)/guests/page.tsx`) to persist guests in MongoDB, surface Resend errors and bulk campaign queue progress, and preserve demo mode on `localStorage`.
 - Verified with `npm run db:sync-indexes`, `npm run build`, `npm run typecheck`, and end-to-end live browser QA across `/guests` and `/invite/[token]` at `1280x800` and `375x812`.
 
+### 11. Phase 1B Slices 3 & 4: Tasks, Expenses, Vendors, Members & Accept-Invite Collaboration
+- Added Zod validation schemas (`src/lib/validation/tasks.ts`, `src/lib/validation/expenses.ts`, `src/lib/validation/vendors.ts`, `src/lib/validation/members.ts`) and domain services (`src/modules/task/service.ts`, `src/modules/expense/service.ts`, `src/modules/vendor/service.ts`, `src/modules/membership/service.ts`).
+- Implemented Tasks, Expenses, and Vendors APIs:
+  - `GET/POST /api/tasks` and `PATCH/DELETE /api/tasks/[taskId]` verifying member/event ownership, managing `completedAt` on status transitions, and enforcing optimistic `__v` version checks (`409 CONFLICT`).
+  - `GET/POST /api/expenses`, `GET /api/expenses/summary`, and `GET/PATCH/DELETE /api/expenses/[expenseId]` tracking integer `amountPaise` (`INR`) and aggregating category spend.
+  - `GET/POST /api/vendors` and `GET/PATCH/DELETE /api/vendors/[vendorId]` with duplicate `externalPlaceId` checks (`409 CONFLICT`) and transactional deletion that preserves expense history (`Expense.vendorId = null`).
+- Implemented Wedding Members, `/accept-invite`, and Resend Auth/Invite Emails:
+  - Added Warm Editorial Member Invitation and Password Reset email templates in `src/modules/email/resend.ts` and wired `requestPasswordReset` (`src/modules/auth/service.ts`) to dispatch reset links via Resend.
+  - Added `GET /api/members` (`ADMIN | MANAGER`), Admin-only `GET /api/members/invites`, `POST /api/members/invite`, `DELETE /api/members/invites/[inviteId]`, `PATCH/DELETE /api/members/[memberId]` (with transactional `LAST_ADMIN` `409` guard, immediate `Session` revocation, and `Task.assignedMemberId = null` unassignment), plus public `GET /api/members/invite-preview` and transactional `POST /api/members/accept-invite` (enforcing PRD Rule 1 `ALREADY_HAS_WEDDING` `409`).
+  - Built `/accept-invite` (`src/app/(auth)/accept-invite/page.tsx`, `src/components/auth/AcceptInviteForm.tsx`) with `noindex`/`no-store`/`no-referrer` headers in `next.config.ts`.
+- Migrated `WorkspaceProvider` (`src/lib/workspace/store.tsx`) and `/tasks`, `/expenses`, `/vendors`, `/settings`, and `/dashboard` to async MongoDB persistence while preserving demo mode in `localStorage`.
+- Verified with `tsc --noEmit`, `next build`, end-to-end API & RBAC verification against MongoDB Atlas + Resend, and live preview browser checks across desktop (`1274x800`) and mobile (`375x812`).
+
 ---
 
 ## Staged Next Milestones
 
-- **Remaining Domain APIs (`Phase 1B Slices 3–4`):** Implement `/api/tasks/*`, `/api/expenses/*`, `/api/vendors/*`, and `/api/members/*` (plus Resend member invites/password resets), and migrate the remaining workspace tabs off `localStorage`.
 - **Cloudflare R2 & Media Uploads (`Phase 2`):** Add R2 presigned photo uploads (`MAX_PHOTO_SIZE_BYTES = 15 MB`) for `/photos`, `/g/[token]`, and wedding/event cover images.
 - **Live Vendor Search & Verification (`Phase 3`):** Wire Google Places API proxy behind `/api/weddings/[id]/vendors/search`, add API/integration test coverage, and complete production deployment checks.

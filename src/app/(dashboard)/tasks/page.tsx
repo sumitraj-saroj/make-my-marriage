@@ -50,6 +50,9 @@ export default function TasksPage() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<TaskFormState>(EMPTY_TASK_FORM);
   const [formError, setFormError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [busyTaskId, setBusyTaskId] = useState<string | null>(null);
 
   const memberMap = useMemo(
     () => new Map(state.members.map((m) => [m.id, m])),
@@ -134,8 +137,9 @@ export default function TasksPage() {
     setIsFormOpen(true);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving) return;
     if (!form.title.trim()) {
       setFormError("Please enter a task title.");
       return;
@@ -151,14 +155,45 @@ export default function TasksPage() {
       status: form.status,
     };
 
-    if (editingId) {
-      updateTask(editingId, payload);
-    } else {
-      addTask(payload);
+    setFormError(null);
+    setSaving(true);
+    const res = editingId
+      ? await updateTask(editingId, payload)
+      : await addTask(payload);
+    setSaving(false);
+
+    if (!res.ok) {
+      setFormError(res.error ?? "Unable to save task.");
+      return;
     }
 
     setIsFormOpen(false);
     setEditingId(null);
+  };
+
+  const handleTaskPatch = async (
+    taskId: string,
+    patch: Partial<Omit<WeddingTask, "id">>
+  ) => {
+    if (busyTaskId === taskId) return;
+    setActionError(null);
+    setBusyTaskId(taskId);
+    const res = await updateTask(taskId, patch);
+    setBusyTaskId(null);
+    if (!res.ok) {
+      setActionError(res.error ?? "Unable to update task.");
+    }
+  };
+
+  const handleDeleteTask = async (taskId: string) => {
+    if (busyTaskId === taskId) return;
+    setActionError(null);
+    setBusyTaskId(taskId);
+    const res = await deleteTask(taskId);
+    setBusyTaskId(null);
+    if (!res.ok) {
+      setActionError(res.error ?? "Unable to delete task.");
+    }
   };
 
   const cycleTaskStatus = (task: WeddingTask) => {
@@ -168,7 +203,7 @@ export default function TasksPage() {
         : task.status === "IN_PROGRESS"
         ? "COMPLETED"
         : "TODO";
-    updateTask(task.id, { status: next });
+    void handleTaskPatch(task.id, { status: next });
   };
 
   const counts = {
@@ -308,6 +343,15 @@ export default function TasksPage() {
       </section>
 
       {/* Task List */}
+      {actionError && (
+        <div
+          role="alert"
+          className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-medium text-[#991B1B]"
+        >
+          {actionError}
+        </div>
+      )}
+
       <div className="space-y-2.5">
         {filteredTasks.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-[#D8CEC2] bg-white p-10 text-center">
@@ -397,10 +441,11 @@ export default function TasksPage() {
                   <select
                     aria-label={`Change status of ${task.title}`}
                     value={task.status}
+                    disabled={busyTaskId === task.id}
                     onChange={(e) =>
-                      updateTask(task.id, { status: e.target.value as TaskStatus })
+                      void handleTaskPatch(task.id, { status: e.target.value as TaskStatus })
                     }
-                    className="h-[38px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] pl-2.5 pr-1.5 text-xs text-[#18181B] leading-[36px] whitespace-nowrap overflow-hidden text-ellipsis cursor-pointer"
+                    className="h-[38px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] pl-2.5 pr-1.5 text-xs text-[#18181B] leading-[36px] whitespace-nowrap overflow-hidden text-ellipsis cursor-pointer disabled:opacity-60"
                   >
                     <option value="TODO">To Do</option>
                     <option value="IN_PROGRESS">In Progress</option>
@@ -416,9 +461,10 @@ export default function TasksPage() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => deleteTask(task.id)}
+                    disabled={busyTaskId === task.id}
+                    onClick={() => void handleDeleteTask(task.id)}
                     aria-label={`Delete ${task.title}`}
-                    className="min-h-[38px] min-w-[38px] inline-flex items-center justify-center rounded-xl border border-[#E7E2DA] bg-[#FAF8F5] hover:bg-red-50 text-[#57534E] hover:text-[#991B1B] cursor-pointer"
+                    className="min-h-[38px] min-w-[38px] inline-flex items-center justify-center rounded-xl border border-[#E7E2DA] bg-[#FAF8F5] hover:bg-red-50 text-[#57534E] hover:text-[#991B1B] cursor-pointer disabled:opacity-60"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
@@ -582,9 +628,10 @@ export default function TasksPage() {
                 </button>
                 <button
                   type="submit"
-                  className="min-h-[44px] rounded-full bg-[#7C2D36] hover:bg-[#63222A] px-6 text-sm font-medium text-[#FAF8F5] cursor-pointer"
+                  disabled={saving}
+                  className="min-h-[44px] rounded-full bg-[#7C2D36] hover:bg-[#63222A] disabled:opacity-60 px-6 text-sm font-medium text-[#FAF8F5] cursor-pointer"
                 >
-                  {editingId ? "Save Changes" : "Add Task"}
+                  {saving ? "Saving..." : editingId ? "Save Changes" : "Add Task"}
                 </button>
               </div>
             </form>

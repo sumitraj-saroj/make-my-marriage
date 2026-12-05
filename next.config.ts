@@ -11,6 +11,8 @@ const nextConfig: NextConfig = {
     return [
       { source: "/invite/:path*", headers: privateTokenHeaders },
       { source: "/g/:path*", headers: privateTokenHeaders },
+      { source: "/accept-invite", headers: privateTokenHeaders },
+      { source: "/reset-password", headers: privateTokenHeaders },
     ];
   },
 };

@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   Check,
   Crown,
@@ -21,9 +22,10 @@ import {
   formatEventDateLabel,
   readImageFileAsDataUrl,
 } from "@/lib/workspace/helpers";
-import type { MemberRole } from "@/types/wedding";
+import type { MemberRole, WeddingMember } from "@/types/wedding";
 
 export default function SettingsPage() {
+  const router = useRouter();
   const {
     state,
     activeMember,
@@ -85,6 +87,10 @@ export default function SettingsPage() {
 
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteRole, setInviteRole] = useState<MemberRole>("MANAGER");
+  const [invitingMember, setInvitingMember] = useState(false);
+  const [busyMemberId, setBusyMemberId] = useState<string | null>(null);
+  const [busyInviteId, setBusyInviteId] = useState<string | null>(null);
+  const [removeMemberTarget, setRemoveMemberTarget] = useState<WeddingMember | null>(null);
   const [memberNotice, setMemberNotice] = useState<{
     type: "success" | "error";
     text: string;
@@ -119,9 +125,13 @@ export default function SettingsPage() {
     window.setTimeout(() => setDetailsSaved(false), 2500);
   };
 
-  const handleInviteSubmit = (e: React.FormEvent) => {
+  const handleInviteSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = inviteMember(inviteEmail, inviteRole);
+    if (invitingMember) return;
+    setMemberNotice(null);
+    setInvitingMember(true);
+    const res = await inviteMember(inviteEmail, inviteRole);
+    setInvitingMember(false);
     if (!res.ok) {
       setMemberNotice({ type: "error", text: res.error ?? "Unable to send invite." });
       return;
@@ -423,7 +433,10 @@ export default function SettingsPage() {
           <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 flex items-start gap-3 text-xs text-[#78350F]">
             <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
             <p>
-              <strong>Admin Access Required:</strong> Wedding Managers cannot view or manage Wedding Member invitations and roles. Switch to an Admin account in the sidebar to manage family access.
+              <strong>Admin Access Required:</strong> Wedding Managers cannot view or manage Wedding Member invitations and roles.{" "}
+              {isAuthenticated
+                ? "Ask a Wedding Admin in your family if you need collaborator access updated."
+                : "Switch to an Admin account in the sidebar to manage family access."}
             </p>
           </div>
         ) : (
@@ -478,10 +491,11 @@ export default function SettingsPage() {
               </div>
               <button
                 type="submit"
-                className="sm:col-span-6 lg:col-span-3 min-h-[42px] w-full whitespace-nowrap inline-flex items-center justify-center gap-1.5 rounded-full bg-[#7C2D36] hover:bg-[#63222A] px-4 text-xs font-medium text-[#FAF8F5] cursor-pointer"
+                disabled={invitingMember}
+                className="sm:col-span-6 lg:col-span-3 min-h-[42px] w-full whitespace-nowrap inline-flex items-center justify-center gap-1.5 rounded-full bg-[#7C2D36] hover:bg-[#63222A] disabled:opacity-60 px-4 text-xs font-medium text-[#FAF8F5] cursor-pointer"
               >
                 <UserPlus className="w-3.5 h-3.5 shrink-0" />
-                Send Invite
+                {invitingMember ? "Sending..." : "Send Invite"}
               </button>
             </form>
 
@@ -513,15 +527,19 @@ export default function SettingsPage() {
                     <select
                       aria-label={`Role for ${m.name}`}
                       value={m.role}
-                      onChange={(e) => {
-                        const res = updateMemberRole(m.id, e.target.value as MemberRole);
+                      disabled={busyMemberId === m.id}
+                      onChange={async (e) => {
+                        const nextRole = e.target.value as MemberRole;
+                        setBusyMemberId(m.id);
+                        const res = await updateMemberRole(m.id, nextRole);
+                        setBusyMemberId(null);
                         setMemberNotice(
                           res.ok
                             ? { type: "success", text: `Updated ${m.name}'s role.` }
                             : { type: "error", text: res.error ?? "Cannot update role." }
                         );
                       }}
-                      className="h-[38px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3 text-xs text-[#18181B] leading-[36px] whitespace-nowrap overflow-hidden text-ellipsis"
+                      className="h-[38px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3 text-xs text-[#18181B] leading-[36px] whitespace-nowrap overflow-hidden text-ellipsis disabled:opacity-60"
                     >
                       <option value="ADMIN">Admin</option>
                       <option value="MANAGER">Manager</option>
@@ -529,19 +547,10 @@ export default function SettingsPage() {
 
                     <button
                       type="button"
-                      onClick={() => {
-                        const res = removeMember(m.id);
-                        setMemberNotice(
-                          res.ok
-                            ? {
-                                type: "success",
-                                text: `Removed ${m.name}. Any tasks assigned to them are now Unassigned.`,
-                              }
-                            : { type: "error", text: res.error ?? "Cannot remove member." }
-                        );
-                      }}
+                      disabled={busyMemberId === m.id}
+                      onClick={() => setRemoveMemberTarget(m)}
                       aria-label={`Remove ${m.name}`}
-                      className="min-h-[38px] min-w-[38px] inline-flex items-center justify-center rounded-xl border border-[#E7E2DA] bg-[#FAF8F5] hover:bg-red-50 text-[#57534E] hover:text-[#991B1B] cursor-pointer"
+                      className="min-h-[38px] min-w-[38px] inline-flex items-center justify-center rounded-xl border border-[#E7E2DA] bg-[#FAF8F5] hover:bg-red-50 text-[#57534E] hover:text-[#991B1B] cursor-pointer disabled:opacity-60"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -571,16 +580,23 @@ export default function SettingsPage() {
                     </div>
                     <button
                       type="button"
-                      onClick={() => {
-                        revokeMemberInvite(inv.id);
-                        setMemberNotice({
-                          type: "success",
-                          text: `Revoked pending invite for ${inv.email}.`,
-                        });
+                      disabled={busyInviteId === inv.id}
+                      onClick={async () => {
+                        setBusyInviteId(inv.id);
+                        const res = await revokeMemberInvite(inv.id);
+                        setBusyInviteId(null);
+                        setMemberNotice(
+                          res.ok
+                            ? {
+                                type: "success",
+                                text: `Revoked pending invite for ${inv.email}.`,
+                              }
+                            : { type: "error", text: res.error ?? "Unable to revoke invite." }
+                        );
                       }}
-                      className="font-medium text-[#991B1B] hover:underline cursor-pointer"
+                      className="font-medium text-[#991B1B] hover:underline cursor-pointer disabled:opacity-60"
                     >
-                      Revoke
+                      {busyInviteId === inv.id ? "Revoking..." : "Revoke"}
                     </button>
                   </div>
                 ))}
@@ -589,6 +605,66 @@ export default function SettingsPage() {
           </>
         )}
       </section>
+
+      {removeMemberTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="remove-member-title"
+        >
+          <div className="w-full max-w-md rounded-2xl border border-[#E7E2DA] bg-white p-6 shadow-xl">
+            <h2 id="remove-member-title" className="font-serif text-2xl font-medium text-[#18181B]">
+              Remove {removeMemberTarget.name}?
+            </h2>
+            <p className="mt-2 text-sm text-[#57534E]">
+              {removeMemberTarget.id === activeMember.id && isAuthenticated
+                ? "You are removing your own access to this wedding. You will be signed out immediately, and any tasks assigned to you will become Unassigned."
+                : "They will immediately lose access to this wedding workspace, and any tasks assigned to them will become Unassigned."}
+            </p>
+            <div className="mt-5 flex items-center justify-end gap-2.5">
+              <button
+                type="button"
+                disabled={busyMemberId === removeMemberTarget.id}
+                onClick={() => setRemoveMemberTarget(null)}
+                className="min-h-[44px] rounded-full border border-[#D8CEC2] bg-white px-5 text-sm font-medium text-[#18181B] cursor-pointer disabled:opacity-60"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={busyMemberId === removeMemberTarget.id}
+                onClick={async () => {
+                  const target = removeMemberTarget;
+                  setBusyMemberId(target.id);
+                  const res = await removeMember(target.id);
+                  setBusyMemberId(null);
+                  setRemoveMemberTarget(null);
+                  if (!res.ok) {
+                    setMemberNotice({
+                      type: "error",
+                      text: res.error ?? "Cannot remove member.",
+                    });
+                    return;
+                  }
+                  if (isAuthenticated && target.id === activeMember.id) {
+                    router.push("/login");
+                    router.refresh();
+                    return;
+                  }
+                  setMemberNotice({
+                    type: "success",
+                    text: `Removed ${target.name}. Any tasks assigned to them are now Unassigned.`,
+                  });
+                }}
+                className="min-h-[44px] rounded-full bg-[#991B1B] hover:bg-[#7F1D1D] disabled:opacity-60 px-5 text-sm font-medium text-white cursor-pointer"
+              >
+                {busyMemberId === removeMemberTarget.id ? "Removing..." : "Remove Member"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

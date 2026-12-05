@@ -16,6 +16,11 @@ import { Membership } from "@/models/Membership";
 import { PasswordReset } from "@/models/PasswordReset";
 import { Session } from "@/models/Session";
 import { User } from "@/models/User";
+import {
+  buildPasswordResetEmail,
+  getEmailConfigStatus,
+  sendEmailViaResend,
+} from "@/modules/email/resend";
 
 const FIFTEEN_MINUTES_MS = 15 * 60 * 1000;
 const RESET_TTL_MS = 60 * 60 * 1000;
@@ -141,7 +146,7 @@ export async function requestPasswordReset(params: {
     windowMs: FIFTEEN_MINUTES_MS,
   });
 
-  const user = await User.findOne({ emailNormalized }).select("_id").lean();
+  const user = await User.findOne({ emailNormalized }).select("_id name email").lean();
   if (user) {
     const rawToken = generateOpaqueToken(32);
     const tokenHash = sha256Hex(rawToken);
@@ -153,11 +158,27 @@ export async function requestPasswordReset(params: {
       expiresAt,
     });
 
-    // Phase 2 will send `${APP_BASE_URL}/reset-password?token=...` via Resend.
+    // Send via Resend when configured; always return 200 to prevent email enumeration.
     // Never log reset tokens or token-bearing URLs (API_DESIGN.md §1.4.7).
-    const configuredBaseUrl = process.env.APP_BASE_URL?.trim();
-    if (configuredBaseUrl) {
-      void new URL("/reset-password", configuredBaseUrl);
+    if (getEmailConfigStatus().configured) {
+      try {
+        const message = buildPasswordResetEmail({
+          toEmail: user.email,
+          userName: user.name,
+          resetToken: rawToken,
+        });
+        await sendEmailViaResend({
+          to: user.email,
+          subject: message.subject,
+          html: message.html,
+          text: message.text,
+        });
+      } catch (err) {
+        console.error(
+          "[auth:forgot-password] Reset email delivery failed:",
+          err instanceof Error ? err.message : "Unknown error"
+        );
+      }
     }
   }
 

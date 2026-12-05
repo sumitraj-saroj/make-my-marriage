@@ -52,6 +52,7 @@ export function WorkspaceShell({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const {
     state,
+    collectionsReady,
     isAuthenticated,
     authUser,
     authenticatedGalleryUrl,
@@ -69,7 +70,7 @@ export function WorkspaceShell({
   }, [serverAuth, state.wedding.id, hydrateFromServerAuth]);
 
   const waitingForServerAuthSync = Boolean(
-    serverAuth && state.wedding.id !== serverAuth.wedding.id
+    serverAuth && (state.wedding.id !== serverAuth.wedding.id || !collectionsReady)
   );
 
   const wedding = waitingForServerAuthSync && serverAuth ? serverAuth.wedding : state.wedding;

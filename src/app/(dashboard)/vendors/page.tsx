@@ -19,6 +19,7 @@ import {
 import { useWorkspace } from "@/lib/workspace/store";
 import { DISCOVER_VENDORS_CATALOG } from "@/lib/workspace/seed";
 import { formatInrFromPaise } from "@/lib/format/inr";
+import { isSafeHttpUrl } from "@/lib/workspace/helpers";
 import { VENDOR_CATEGORY_LABELS } from "@/lib/workspace/labels";
 import type { VendorCategory, WeddingVendor } from "@/types/wedding";
 
@@ -61,6 +62,9 @@ export default function VendorsPage() {
     notes: "",
   });
   const [formError, setFormError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [addingPlaceId, setAddingPlaceId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<WeddingVendor | null>(null);
 
   const eventMap = useMemo(
@@ -144,8 +148,9 @@ export default function VendorsPage() {
     setIsFormOpen(true);
   };
 
-  const handleSaveVendor = (e: React.FormEvent) => {
+  const handleSaveVendor = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving) return;
     setFormError(null);
 
     const agreedCostRupees = form.agreedCostRupees.trim()
@@ -165,9 +170,12 @@ export default function VendorsPage() {
       notes: form.notes.trim(),
     };
 
+    setSaving(true);
     const res = editingVendor
-      ? updateVendor(editingVendor.id, payload)
-      : addVendor(payload);
+      ? await updateVendor(editingVendor.id, payload)
+      : await addVendor(payload);
+    setSaving(false);
+
     if (!res.ok) {
       setFormError(res.error ?? "Please check the vendor details.");
       return;
@@ -389,6 +397,19 @@ export default function VendorsPage() {
                           {v.address}
                         </p>
                       )}
+                      {isSafeHttpUrl(v.website) && (
+                        <p className="flex items-center gap-2">
+                          <ExternalLink className="w-3.5 h-3.5 text-[#B8863B]" />
+                          <a
+                            href={v.website}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="font-medium text-[#7C2D36] hover:underline truncate"
+                          >
+                            {v.website}
+                          </a>
+                        </p>
+                      )}
                     </div>
 
                     {v.eventIds.length > 0 && (
@@ -490,9 +511,11 @@ export default function VendorsPage() {
 
                   <button
                     type="button"
-                    disabled={alreadyAdded}
-                    onClick={() => {
-                      const res = addVendorFromDiscovery(dv);
+                    disabled={alreadyAdded || addingPlaceId === dv.externalPlaceId}
+                    onClick={async () => {
+                      setAddingPlaceId(dv.externalPlaceId);
+                      const res = await addVendorFromDiscovery(dv);
+                      setAddingPlaceId(null);
                       setNotice(
                         res.ok
                           ? `Added ${dv.name} to My Vendors.`
@@ -502,7 +525,7 @@ export default function VendorsPage() {
                     className={`min-h-[40px] inline-flex items-center gap-1.5 rounded-full px-4 text-xs font-medium transition-colors ${
                       alreadyAdded
                         ? "border border-emerald-200 bg-emerald-50 text-[#166534] cursor-default"
-                        : "bg-[#7C2D36] hover:bg-[#63222A] text-[#FAF8F5] cursor-pointer"
+                        : "bg-[#7C2D36] hover:bg-[#63222A] disabled:opacity-60 text-[#FAF8F5] cursor-pointer"
                     }`}
                   >
                     {alreadyAdded ? (
@@ -510,6 +533,8 @@ export default function VendorsPage() {
                         <Check className="w-3.5 h-3.5" />
                         Added to My Vendors
                       </>
+                    ) : addingPlaceId === dv.externalPlaceId ? (
+                      "Adding..."
                     ) : (
                       <>
                         <Plus className="w-3.5 h-3.5" />
@@ -649,6 +674,20 @@ export default function VendorsPage() {
               </div>
 
               <div>
+                <label htmlFor="v-website" className="block text-xs font-semibold text-[#18181B] mb-1">
+                  Website (optional)
+                </label>
+                <input
+                  id="v-website"
+                  type="url"
+                  value={form.website}
+                  onChange={(e) => setForm((f) => ({ ...f, website: e.target.value }))}
+                  placeholder="https://..."
+                  className="w-full min-h-[44px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3.5 text-sm text-[#18181B]"
+                />
+              </div>
+
+              <div>
                 <span className="block text-xs font-semibold text-[#18181B] mb-1.5">
                   Linked Ceremonies
                 </span>
@@ -709,9 +748,10 @@ export default function VendorsPage() {
                 </button>
                 <button
                   type="submit"
-                  className="min-h-[44px] rounded-full bg-[#7C2D36] hover:bg-[#63222A] px-6 text-sm font-medium text-[#FAF8F5] cursor-pointer"
+                  disabled={saving}
+                  className="min-h-[44px] rounded-full bg-[#7C2D36] hover:bg-[#63222A] disabled:opacity-60 px-6 text-sm font-medium text-[#FAF8F5] cursor-pointer"
                 >
-                  {editingVendor ? "Save Changes" : "Save Vendor"}
+                  {saving ? "Saving..." : editingVendor ? "Save Changes" : "Save Vendor"}
                 </button>
               </div>
             </form>
@@ -744,14 +784,21 @@ export default function VendorsPage() {
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  deleteVendor(deleteTarget.id);
-                  setNotice(`Removed ${deleteTarget.name}.`);
+                disabled={deleting}
+                onClick={async () => {
+                  setDeleting(true);
+                  const res = await deleteVendor(deleteTarget.id);
+                  setDeleting(false);
+                  if (!res.ok) {
+                    setNotice(res.error ?? "Unable to remove vendor.");
+                  } else {
+                    setNotice(`Removed ${deleteTarget.name}.`);
+                  }
                   setDeleteTarget(null);
                 }}
-                className="min-h-[44px] rounded-full bg-[#991B1B] hover:bg-[#7F1D1D] px-5 text-sm font-medium text-white cursor-pointer"
+                className="min-h-[44px] rounded-full bg-[#991B1B] hover:bg-[#7F1D1D] disabled:opacity-60 px-5 text-sm font-medium text-white cursor-pointer"
               >
-                Remove Vendor
+                {deleting ? "Removing..." : "Remove Vendor"}
               </button>
             </div>
           </div>

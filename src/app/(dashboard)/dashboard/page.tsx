@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -29,6 +29,7 @@ import {
 export default function DashboardPage() {
   const { state, updateTask } = useWorkspace();
   const { wedding, events, tasks, guests, expenses, vendors, photos } = state;
+  const [taskError, setTaskError] = useState<string | null>(null);
 
   const countdown = getWeddingCountdown(wedding.weddingDate, wedding.timeZone);
   const completedTasks = tasks.filter((t) => t.status === "COMPLETED").length;
@@ -249,6 +250,14 @@ export default function DashboardPage() {
           </div>
 
           <div className="mt-4 space-y-3">
+            {taskError && (
+              <div
+                role="alert"
+                className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-[#991B1B]"
+              >
+                {taskError}
+              </div>
+            )}
             {upcomingTasks.length === 0 ? (
               <p className="text-sm text-[#57534E] py-4">
                 All tasks are completed! Add new tasks as planning progresses.
@@ -263,7 +272,13 @@ export default function DashboardPage() {
                   >
                     <button
                       type="button"
-                      onClick={() => updateTask(task.id, { status: "COMPLETED" })}
+                      onClick={async () => {
+                        setTaskError(null);
+                        const res = await updateTask(task.id, { status: "COMPLETED" });
+                        if (!res.ok) {
+                          setTaskError(res.error ?? "Unable to update task.");
+                        }
+                      }}
                       className="flex items-start gap-3 text-left min-w-0 cursor-pointer group"
                       title="Mark task completed"
                     >

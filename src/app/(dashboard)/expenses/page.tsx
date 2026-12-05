@@ -38,6 +38,9 @@ export default function ExpensesPage() {
     notes: "",
   });
   const [formError, setFormError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const eventMap = useMemo(
     () => new Map(state.events.map((ev) => [ev.id, ev])),
@@ -119,8 +122,9 @@ export default function ExpensesPage() {
     setIsFormOpen(true);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving) return;
     setFormError(null);
 
     const rupees = Number(form.amountRupees);
@@ -134,9 +138,12 @@ export default function ExpensesPage() {
       notes: form.notes.trim(),
     };
 
+    setSaving(true);
     const res = editingId
-      ? updateExpense(editingId, payload)
-      : addExpense(payload);
+      ? await updateExpense(editingId, payload)
+      : await addExpense(payload);
+    setSaving(false);
+
     if (!res.ok) {
       setFormError(res.error ?? "Please check the expense details.");
       return;
@@ -144,6 +151,17 @@ export default function ExpensesPage() {
 
     setIsFormOpen(false);
     setEditingId(null);
+  };
+
+  const handleDeleteExpense = async (expenseId: string) => {
+    if (deletingId === expenseId) return;
+    setActionError(null);
+    setDeletingId(expenseId);
+    const res = await deleteExpense(expenseId);
+    setDeletingId(null);
+    if (!res.ok) {
+      setActionError(res.error ?? "Unable to delete expense.");
+    }
   };
 
   return (
@@ -287,6 +305,15 @@ export default function ExpensesPage() {
       </section>
 
       {/* Expenses List */}
+      {actionError && (
+        <div
+          role="alert"
+          className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-medium text-[#991B1B]"
+        >
+          {actionError}
+        </div>
+      )}
+
       <div className="space-y-2.5">
         {filteredExpenses.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-[#D8CEC2] bg-white p-10 text-center">
@@ -342,9 +369,10 @@ export default function ExpensesPage() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => deleteExpense(ex.id)}
+                    disabled={deletingId === ex.id}
+                    onClick={() => void handleDeleteExpense(ex.id)}
                     aria-label={`Delete ${ex.title}`}
-                    className="min-h-[38px] min-w-[38px] inline-flex items-center justify-center rounded-xl border border-[#E7E2DA] bg-[#FAF8F5] hover:bg-red-50 text-[#57534E] hover:text-[#991B1B] cursor-pointer"
+                    className="min-h-[38px] min-w-[38px] inline-flex items-center justify-center rounded-xl border border-[#E7E2DA] bg-[#FAF8F5] hover:bg-red-50 text-[#57534E] hover:text-[#991B1B] cursor-pointer disabled:opacity-60"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
@@ -511,9 +539,10 @@ export default function ExpensesPage() {
                 </button>
                 <button
                   type="submit"
-                  className="min-h-[44px] rounded-full bg-[#7C2D36] hover:bg-[#63222A] px-6 text-sm font-medium text-[#FAF8F5] cursor-pointer"
+                  disabled={saving}
+                  className="min-h-[44px] rounded-full bg-[#7C2D36] hover:bg-[#63222A] disabled:opacity-60 px-6 text-sm font-medium text-[#FAF8F5] cursor-pointer"
                 >
-                  {editingId ? "Save Changes" : "Save Expense"}
+                  {saving ? "Saving..." : editingId ? "Save Changes" : "Save Expense"}
                 </button>
               </div>
             </form>

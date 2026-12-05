@@ -5,6 +5,7 @@ import type {
   DiscoveredVendor,
   EventType,
   ExpenseCategory,
+  MemberInvite,
   MemberRole,
   RsvpStatus,
   TaskPriority,
@@ -75,6 +76,7 @@ export interface ServerWorkspaceAuth {
 interface WorkspaceContextValue {
   state: WeddingWorkspaceState;
   hydrated: boolean;
+  collectionsReady: boolean;
   authLoading: boolean;
   isAuthenticated: boolean;
   authUser: AuthUserInfo | null;
@@ -113,10 +115,10 @@ interface WorkspaceContextValue {
   updateLivestream: (youtubeUrl: string | null) => Promise<ActionResult>;
 
   // Members (Admin only)
-  inviteMember: (email: string, role: MemberRole) => ActionResult;
-  revokeMemberInvite: (inviteId: string) => ActionResult;
-  updateMemberRole: (memberId: string, role: MemberRole) => ActionResult;
-  removeMember: (memberId: string) => ActionResult;
+  inviteMember: (email: string, role: MemberRole) => Promise<ActionResult>;
+  revokeMemberInvite: (inviteId: string) => Promise<ActionResult>;
+  updateMemberRole: (memberId: string, role: MemberRole) => Promise<ActionResult>;
+  removeMember: (memberId: string) => Promise<ActionResult>;
 
   // Events
   addEvent: (input: {
@@ -148,9 +150,12 @@ interface WorkspaceContextValue {
     dueDate: string | null;
     priority: TaskPriority;
     status: TaskStatus;
-  }) => void;
-  updateTask: (taskId: string, patch: Partial<Omit<WeddingTask, "id">>) => void;
-  deleteTask: (taskId: string) => void;
+  }) => Promise<ActionResult>;
+  updateTask: (
+    taskId: string,
+    patch: Partial<Omit<WeddingTask, "id">>
+  ) => Promise<ActionResult>;
+  deleteTask: (taskId: string) => Promise<ActionResult>;
 
   // Guests & Invitations
   addGuest: (input: {
@@ -217,14 +222,14 @@ interface WorkspaceContextValue {
     eventId: string | null;
     vendorId: string | null;
     notes: string;
-  }) => ActionResult;
+  }) => Promise<ActionResult>;
   updateExpense: (
     expenseId: string,
     patch: Partial<Omit<WeddingExpense, "id" | "amountPaise">> & {
       amountRupees?: number;
     }
-  ) => ActionResult;
-  deleteExpense: (expenseId: string) => void;
+  ) => Promise<ActionResult>;
+  deleteExpense: (expenseId: string) => Promise<ActionResult>;
 
   // Vendors
   addVendor: (input: {
@@ -238,15 +243,15 @@ interface WorkspaceContextValue {
     agreedCostRupees: number | null;
     eventIds: string[];
     notes: string;
-  }) => ActionResult;
-  addVendorFromDiscovery: (vendor: DiscoveredVendor) => ActionResult;
+  }) => Promise<ActionResult>;
+  addVendorFromDiscovery: (vendor: DiscoveredVendor) => Promise<ActionResult>;
   updateVendor: (
     vendorId: string,
     patch: Partial<Omit<WeddingVendor, "id" | "agreedCostPaise">> & {
       agreedCostRupees?: number | null;
     }
-  ) => ActionResult;
-  deleteVendor: (vendorId: string) => void;
+  ) => Promise<ActionResult>;
+  deleteVendor: (vendorId: string) => Promise<ActionResult>;
 
   // Photos
   uploadPhoto: (input: {
@@ -279,6 +284,31 @@ function sanitizeWorkspaceForStorage(
   };
 }
 
+function validateVendorFields(input: {
+  name?: string;
+  email?: string | null;
+  website?: string | null;
+  agreedCostRupees?: number | null;
+}): string | null {
+  if (input.name !== undefined && !input.name.trim()) {
+    return "Please enter the vendor name.";
+  }
+  if (input.email?.trim() && !isValidEmail(input.email)) {
+    return "Please enter a valid email address or leave email blank.";
+  }
+  if (input.website?.trim() && !isSafeHttpUrl(input.website)) {
+    return "Website URL must start with http:// or https://.";
+  }
+  if (
+    input.agreedCostRupees !== undefined &&
+    input.agreedCostRupees !== null &&
+    (!Number.isFinite(input.agreedCostRupees) || input.agreedCostRupees < 0)
+  ) {
+    return "Agreed cost must be 0 or higher.";
+  }
+  return null;
+}
+
 async function apiRequest<T>(
   url: string,
   options?: RequestInit
@@ -295,12 +325,29 @@ async function apiRequest<T>(
     const payload = (await res.json().catch(() => null)) as {
       ok?: boolean;
       data?: T;
-      error?: { message?: string };
+      error?: {
+        message?: string;
+        details?: {
+          fieldErrors?: Record<string, string[] | undefined>;
+          formErrors?: string[];
+        };
+      };
     } | null;
     if (!res.ok || !payload?.ok || payload.data === undefined) {
+      let errorMessage = payload?.error?.message || "Unable to save changes. Please try again.";
+      const details = payload?.error?.details;
+      if (details) {
+        const firstFieldErr = details.fieldErrors
+          ? Object.values(details.fieldErrors).flat().find((msg): msg is string => Boolean(msg))
+          : undefined;
+        const firstFormErr = details.formErrors?.find((msg): msg is string => Boolean(msg));
+        if (firstFieldErr || firstFormErr) {
+          errorMessage = firstFieldErr || firstFormErr || errorMessage;
+        }
+      }
       return {
         ok: false,
-        error: payload?.error?.message || "Unable to save changes. Please try again.",
+        error: errorMessage,
       };
     }
     return { ok: true, data: payload.data };
@@ -314,6 +361,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const [activeMemberId, setActiveMemberIdState] = useState<string>("mem_sumit");
   const [storageKey, setStorageKey] = useState<string>(STORAGE_KEY);
   const [hydrated, setHydrated] = useState(false);
+  const [collectionsReady, setCollectionsReady] = useState(false);
   const [authLoading, setAuthLoading] = useState(true);
   const [authUser, setAuthUser] = useState<AuthUserInfo | null>(null);
   const [authenticatedGalleryUrl, setAuthenticatedGalleryUrl] = useState<string | null>(null);
@@ -344,8 +392,29 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const applyAuthenticatedContext = useCallback(
-    (params: ServerWorkspaceAuth & { events?: WeddingEvent[]; guests?: WeddingGuest[] }) => {
-      const { user, membership, wedding, events, guests } = params;
+    (
+      params: ServerWorkspaceAuth & {
+        events?: WeddingEvent[];
+        guests?: WeddingGuest[];
+        tasks?: WeddingTask[];
+        expenses?: WeddingExpense[];
+        vendors?: WeddingVendor[];
+        members?: WeddingMember[];
+        memberInvites?: MemberInvite[];
+      }
+    ) => {
+      const {
+        user,
+        membership,
+        wedding,
+        events,
+        guests,
+        tasks,
+        expenses,
+        vendors,
+        members,
+        memberInvites,
+      } = params;
       const weddingStorageKey = `${STORAGE_KEY}_${wedding.id}`;
       setAuthUser(user);
       setStorageKey(weddingStorageKey);
@@ -378,30 +447,32 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         };
       }
       if (guests) {
-        resolvedState = {
-          ...resolvedState,
-          guests,
-        };
+        resolvedState = { ...resolvedState, guests };
+      }
+      if (tasks) {
+        resolvedState = { ...resolvedState, tasks };
+      }
+      if (expenses) {
+        resolvedState = { ...resolvedState, expenses };
+      }
+      if (vendors) {
+        resolvedState = { ...resolvedState, vendors };
+      }
+      if (members && members.length > 0) {
+        resolvedState = { ...resolvedState, members };
+      }
+      if (memberInvites) {
+        resolvedState = { ...resolvedState, memberInvites };
       }
       try {
         const cachedRaw = window.localStorage.getItem(weddingStorageKey);
         if (cachedRaw) {
           const parsed = JSON.parse(cachedRaw) as WeddingWorkspaceState;
           if (parsed && parsed.wedding?.id === wedding.id && Array.isArray(parsed.events)) {
-            const hasMember = parsed.members.some((m) => m.id === user.id);
             resolvedState = {
-              ...parsed,
-              // Wedding, events, and guests are authoritative from MongoDB
-              wedding: resolvedState.wedding,
-              events: sortEventsChronologically(events ?? []),
-              guests: guests ?? [],
-              members: hasMember
-                ? parsed.members.map((m) =>
-                    m.id === user.id
-                      ? { ...m, name: user.name, email: user.email, role: membership.role }
-                      : m
-                  )
-                : [...parsed.members, resolvedState.members[0]],
+              ...resolvedState,
+              // Keep locally-staged photos until Phase 2 Cloudflare R2 is wired
+              photos: Array.isArray(parsed.photos) ? parsed.photos : resolvedState.photos,
             };
           }
         }
@@ -410,12 +481,16 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       }
       setState(resolvedState);
       setActiveMemberIdState(user.id);
+      if (events !== undefined) {
+        setCollectionsReady(true);
+      }
     },
     []
   );
 
   const hydrateFromServerAuth = useCallback(
     (serverAuth: ServerWorkspaceAuth) => {
+      setCollectionsReady(false);
       applyAuthenticatedContext(serverAuth);
     },
     [applyAuthenticatedContext]
@@ -428,12 +503,14 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       if (!res.ok) {
         setAuthUser(null);
         loadDemoFromStorage();
+        setCollectionsReady(true);
         return;
       }
       const payload = await res.json();
       if (!payload?.ok || !payload.data?.user) {
         setAuthUser(null);
         loadDemoFromStorage();
+        setCollectionsReady(true);
         return;
       }
 
@@ -446,11 +523,28 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       setAuthUser(user);
 
       if (wedding && membership) {
-        const [shareInfoRes, currentWeddingRes, eventsRes, guestsRes] = await Promise.all([
+        const [
+          shareInfoRes,
+          currentWeddingRes,
+          eventsRes,
+          guestsRes,
+          tasksRes,
+          expensesRes,
+          vendorsRes,
+          membersRes,
+          invitesRes,
+        ] = await Promise.all([
           apiRequest<{ galleryUrl?: string }>("/api/photos/share-info"),
           apiRequest<{ wedding: ServerWorkspaceAuth["wedding"] }>("/api/weddings/current"),
           apiRequest<{ items: WeddingEvent[] }>("/api/events"),
-          apiRequest<{ items: WeddingGuest[] }>("/api/guests"),
+          apiRequest<{ items: WeddingGuest[] }>("/api/guests?limit=100"),
+          apiRequest<{ items: WeddingTask[] }>("/api/tasks?limit=100"),
+          apiRequest<{ items: WeddingExpense[] }>("/api/expenses?limit=100"),
+          apiRequest<{ items: WeddingVendor[] }>("/api/vendors?limit=100"),
+          apiRequest<{ items: WeddingMember[] }>("/api/members"),
+          membership.role === "ADMIN"
+            ? apiRequest<{ items: MemberInvite[] }>("/api/members/invites")
+            : Promise.resolve({ ok: true as const, data: { items: [] as MemberInvite[] } }),
         ]);
 
         const fetchedGalleryUrl =
@@ -460,16 +554,19 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         const authoritativeWedding = currentWeddingRes.ok
           ? currentWeddingRes.data.wedding
           : wedding;
-        const authoritativeEvents = eventsRes.ok ? eventsRes.data.items : [];
-        const authoritativeGuests = guestsRes.ok ? guestsRes.data.items : [];
 
         setAuthenticatedGalleryUrl(fetchedGalleryUrl);
         applyAuthenticatedContext({
           user,
           membership,
           wedding: authoritativeWedding,
-          events: authoritativeEvents,
-          guests: authoritativeGuests,
+          events: eventsRes.ok ? eventsRes.data.items : [],
+          guests: guestsRes.ok ? guestsRes.data.items : [],
+          tasks: tasksRes.ok ? tasksRes.data.items : [],
+          expenses: expensesRes.ok ? expensesRes.data.items : [],
+          vendors: vendorsRes.ok ? vendorsRes.data.items : [],
+          members: membersRes.ok ? membersRes.data.items : undefined,
+          memberInvites: invitesRes.ok ? invitesRes.data.items : [],
         });
       } else {
         setAuthenticatedGalleryUrl(null);
@@ -482,6 +579,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // Keep demo workspace available if offline or DB not yet configured
       setAuthUser(null);
+      setCollectionsReady(true);
     } finally {
       setAuthLoading(false);
     }
@@ -503,6 +601,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
               setActiveMemberIdState(parsed.members[0].id);
             }
             loadedCachedAuthWedding = true;
+            setCollectionsReady(true);
           }
         }
       }
@@ -511,6 +610,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     }
     if (!loadedCachedAuthWedding) {
       loadDemoFromStorage();
+      setCollectionsReady(true);
     }
     setHydrated(true);
     void refreshAuth();
@@ -857,7 +957,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   );
 
   const inviteMember = useCallback(
-    (email: string, role: MemberRole): ActionResult => {
+    async (email: string, role: MemberRole): Promise<ActionResult> => {
       if (activeMember.role !== "ADMIN") {
         return { ok: false, error: "Only Admins can invite Wedding Members." };
       }
@@ -874,6 +974,20 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         )
       ) {
         return { ok: false, error: "An active invitation is already pending for this email." };
+      }
+
+      if (authUser) {
+        const res = await apiRequest<{ invite: MemberInvite }>("/api/members/invite", {
+          method: "POST",
+          body: JSON.stringify({ email: email.trim(), role }),
+        });
+        if (!res.ok) return { ok: false, error: res.error };
+
+        setState((prev) => ({
+          ...prev,
+          memberInvites: [res.data.invite, ...prev.memberInvites],
+        }));
+        return { ok: true };
       }
 
       const now = new Date();
@@ -894,14 +1008,29 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       }));
       return { ok: true };
     },
-    [activeMember.role, state.members, state.memberInvites]
+    [activeMember.role, authUser, state.members, state.memberInvites]
   );
 
   const revokeMemberInvite = useCallback(
-    (inviteId: string): ActionResult => {
+    async (inviteId: string): Promise<ActionResult> => {
       if (activeMember.role !== "ADMIN") {
         return { ok: false, error: "Only Admins can revoke invitations." };
       }
+
+      if (authUser) {
+        const res = await apiRequest<{ revoked: boolean }>(
+          `/api/members/invites/${inviteId}`,
+          { method: "DELETE" }
+        );
+        if (!res.ok) return { ok: false, error: res.error };
+
+        setState((prev) => ({
+          ...prev,
+          memberInvites: prev.memberInvites.filter((inv) => inv.id !== inviteId),
+        }));
+        return { ok: true };
+      }
+
       setState((prev) => ({
         ...prev,
         memberInvites: prev.memberInvites.map((inv) =>
@@ -910,15 +1039,17 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       }));
       return { ok: true };
     },
-    [activeMember.role]
+    [activeMember.role, authUser]
   );
 
   const updateMemberRole = useCallback(
-    (memberId: string, role: MemberRole): ActionResult => {
+    async (memberId: string, role: MemberRole): Promise<ActionResult> => {
       if (activeMember.role !== "ADMIN") {
         return { ok: false, error: "Only Admins can change member roles." };
       }
-      const target = state.members.find((m) => m.id === memberId);
+      const target = state.members.find(
+        (m) => m.id === memberId || m.membershipId === memberId
+      );
       if (!target) return { ok: false, error: "Member not found." };
 
       if (target.role === "ADMIN" && role === "MANAGER") {
@@ -928,21 +1059,46 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         }
       }
 
+      if (authUser) {
+        const targetParam = target.membershipId ?? target.id;
+        const res = await apiRequest<{ member: WeddingMember }>(
+          `/api/members/${targetParam}`,
+          {
+            method: "PATCH",
+            body: JSON.stringify({ role }),
+          }
+        );
+        if (!res.ok) return { ok: false, error: res.error };
+
+        if (target.id === authUser.id && role !== "ADMIN") {
+          await refreshAuth();
+          return { ok: true };
+        }
+
+        setState((prev) => ({
+          ...prev,
+          members: prev.members.map((m) => (m.id === target.id ? res.data.member : m)),
+        }));
+        return { ok: true };
+      }
+
       setState((prev) => ({
         ...prev,
-        members: prev.members.map((m) => (m.id === memberId ? { ...m, role } : m)),
+        members: prev.members.map((m) => (m.id === target.id ? { ...m, role } : m)),
       }));
       return { ok: true };
     },
-    [activeMember.role, state.members]
+    [activeMember.role, authUser, refreshAuth, state.members]
   );
 
   const removeMember = useCallback(
-    (memberId: string): ActionResult => {
+    async (memberId: string): Promise<ActionResult> => {
       if (activeMember.role !== "ADMIN") {
         return { ok: false, error: "Only Admins can remove Wedding Members." };
       }
-      const target = state.members.find((m) => m.id === memberId);
+      const target = state.members.find(
+        (m) => m.id === memberId || m.membershipId === memberId
+      );
       if (!target) return { ok: false, error: "Member not found." };
 
       if (target.role === "ADMIN") {
@@ -952,22 +1108,45 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         }
       }
 
+      if (authUser) {
+        const targetParam = target.membershipId ?? target.id;
+        const res = await apiRequest<{ removed: boolean }>(
+          `/api/members/${targetParam}`,
+          { method: "DELETE" }
+        );
+        if (!res.ok) return { ok: false, error: res.error };
+
+        if (target.id === authUser.id) {
+          await logout();
+          return { ok: true };
+        }
+
+        setState((prev) => ({
+          ...prev,
+          members: prev.members.filter((m) => m.id !== target.id),
+          tasks: prev.tasks.map((t) =>
+            t.assignedMemberId === target.id ? { ...t, assignedMemberId: null } : t
+          ),
+        }));
+        return { ok: true };
+      }
+
       setState((prev) => ({
         ...prev,
-        members: prev.members.filter((m) => m.id !== memberId),
+        members: prev.members.filter((m) => m.id !== target.id),
         tasks: prev.tasks.map((t) =>
-          t.assignedMemberId === memberId ? { ...t, assignedMemberId: null } : t
+          t.assignedMemberId === target.id ? { ...t, assignedMemberId: null } : t
         ),
       }));
 
-      if (activeMemberId === memberId) {
-        const fallback = state.members.find((m) => m.id !== memberId);
+      if (activeMemberId === target.id) {
+        const fallback = state.members.find((m) => m.id !== target.id);
         if (fallback) setActiveMemberIdState(fallback.id);
       }
 
       return { ok: true };
     },
-    [activeMember.role, activeMemberId, state.members]
+    [activeMember.role, activeMemberId, authUser, logout, state.members]
   );
 
   const addEvent = useCallback(
@@ -1169,7 +1348,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   );
 
   const addTask = useCallback(
-    (input: {
+    async (input: {
       title: string;
       description: string;
       assignedMemberId: string | null;
@@ -1177,7 +1356,30 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       dueDate: string | null;
       priority: TaskPriority;
       status: TaskStatus;
-    }) => {
+    }): Promise<ActionResult> => {
+      if (!input.title.trim()) {
+        return { ok: false, error: "Please enter a task title." };
+      }
+
+      if (authUser) {
+        const res = await apiRequest<{ task: WeddingTask }>("/api/tasks", {
+          method: "POST",
+          body: JSON.stringify({
+            title: input.title.trim(),
+            description: input.description.trim() || null,
+            assignedMemberId: input.assignedMemberId || null,
+            eventId: input.eventId || null,
+            dueDate: input.dueDate || null,
+            priority: input.priority,
+            status: input.status,
+          }),
+        });
+        if (!res.ok) return { ok: false, error: res.error };
+
+        setState((prev) => ({ ...prev, tasks: [res.data.task, ...prev.tasks] }));
+        return { ok: true };
+      }
+
       const task: WeddingTask = {
         id: createId("tsk"),
         ...input,
@@ -1185,32 +1387,81 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         completedAt: input.status === "COMPLETED" ? new Date().toISOString() : null,
       };
       setState((prev) => ({ ...prev, tasks: [task, ...prev.tasks] }));
+      return { ok: true };
     },
-    []
+    [authUser]
   );
 
-  const updateTask = useCallback((taskId: string, patch: Partial<Omit<WeddingTask, "id">>) => {
-    setState((prev) => ({
-      ...prev,
-      tasks: prev.tasks.map((task) => {
-        if (task.id !== taskId) return task;
-        const nextStatus = patch.status ?? task.status;
-        let nextCompletedAt = task.completedAt;
-        if (patch.status && patch.status !== task.status) {
-          nextCompletedAt =
-            nextStatus === "COMPLETED" ? new Date().toISOString() : null;
-        }
-        return { ...task, ...patch, completedAt: nextCompletedAt };
-      }),
-    }));
-  }, []);
+  const updateTask = useCallback(
+    async (
+      taskId: string,
+      patch: Partial<Omit<WeddingTask, "id">>
+    ): Promise<ActionResult> => {
+      const target = state.tasks.find((t) => t.id === taskId);
+      if (!target) return { ok: false, error: "Task not found." };
 
-  const deleteTask = useCallback((taskId: string) => {
-    setState((prev) => ({
-      ...prev,
-      tasks: prev.tasks.filter((t) => t.id !== taskId),
-    }));
-  }, []);
+      if (authUser) {
+        const res = await apiRequest<{ task: WeddingTask }>(`/api/tasks/${taskId}`, {
+          method: "PATCH",
+          body: JSON.stringify({
+            ...(patch.title !== undefined ? { title: patch.title.trim() } : {}),
+            ...(patch.description !== undefined
+              ? { description: patch.description.trim() || null }
+              : {}),
+            ...(patch.assignedMemberId !== undefined
+              ? { assignedMemberId: patch.assignedMemberId || null }
+              : {}),
+            ...(patch.eventId !== undefined ? { eventId: patch.eventId || null } : {}),
+            ...(patch.dueDate !== undefined ? { dueDate: patch.dueDate || null } : {}),
+            ...(patch.priority !== undefined ? { priority: patch.priority } : {}),
+            ...(patch.status !== undefined ? { status: patch.status } : {}),
+            ...(typeof target.version === "number" ? { version: target.version } : {}),
+          }),
+        });
+        if (!res.ok) return { ok: false, error: res.error };
+
+        setState((prev) => ({
+          ...prev,
+          tasks: prev.tasks.map((task) => (task.id === taskId ? res.data.task : task)),
+        }));
+        return { ok: true };
+      }
+
+      setState((prev) => ({
+        ...prev,
+        tasks: prev.tasks.map((task) => {
+          if (task.id !== taskId) return task;
+          const nextStatus = patch.status ?? task.status;
+          let nextCompletedAt = task.completedAt;
+          if (patch.status && patch.status !== task.status) {
+            nextCompletedAt =
+              nextStatus === "COMPLETED" ? new Date().toISOString() : null;
+          }
+          return { ...task, ...patch, completedAt: nextCompletedAt };
+        }),
+      }));
+      return { ok: true };
+    },
+    [authUser, state.tasks]
+  );
+
+  const deleteTask = useCallback(
+    async (taskId: string): Promise<ActionResult> => {
+      if (authUser) {
+        const res = await apiRequest<{ deleted: boolean }>(`/api/tasks/${taskId}`, {
+          method: "DELETE",
+        });
+        if (!res.ok) return { ok: false, error: res.error };
+      }
+
+      setState((prev) => ({
+        ...prev,
+        tasks: prev.tasks.filter((t) => t.id !== taskId),
+      }));
+      return { ok: true };
+    },
+    [authUser]
+  );
 
   const addGuest = useCallback(
     async (input: {
@@ -1808,7 +2059,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   );
 
   const addExpense = useCallback(
-    (input: {
+    async (input: {
       title: string;
       amountRupees: number;
       expenseDate: string;
@@ -1816,7 +2067,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       eventId: string | null;
       vendorId: string | null;
       notes: string;
-    }): ActionResult => {
+    }): Promise<ActionResult> => {
       if (!input.title.trim()) {
         return { ok: false, error: "Please enter an expense description." };
       }
@@ -1826,10 +2077,36 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
           error: `Please enter an amount greater than ${formatInrFromPaise(0)}.`,
         };
       }
+
+      const amountPaise = Math.max(1, rupeesToPaise(input.amountRupees));
+      if (authUser) {
+        const res = await apiRequest<{ expense: WeddingExpense }>("/api/expenses", {
+          method: "POST",
+          body: JSON.stringify({
+            title: input.title.trim(),
+            amountPaise,
+            expenseDate: input.expenseDate,
+            category: input.category,
+            eventId: input.eventId || null,
+            vendorId: input.vendorId || null,
+            notes: input.notes.trim() || null,
+          }),
+        });
+        if (!res.ok) return { ok: false, error: res.error };
+
+        setState((prev) => ({
+          ...prev,
+          expenses: [res.data.expense, ...prev.expenses].sort((a, b) =>
+            b.expenseDate.localeCompare(a.expenseDate)
+          ),
+        }));
+        return { ok: true };
+      }
+
       const expense: WeddingExpense = {
         id: createId("exp"),
         title: input.title.trim(),
-        amountPaise: Math.max(1, rupeesToPaise(input.amountRupees)),
+        amountPaise,
         expenseDate: input.expenseDate,
         category: input.category,
         eventId: input.eventId,
@@ -1844,16 +2121,16 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       }));
       return { ok: true };
     },
-    []
+    [authUser]
   );
 
   const updateExpense = useCallback(
-    (
+    async (
       expenseId: string,
       patch: Partial<Omit<WeddingExpense, "id" | "amountPaise">> & {
         amountRupees?: number;
       }
-    ): ActionResult => {
+    ): Promise<ActionResult> => {
       if (patch.title !== undefined && !patch.title.trim()) {
         return { ok: false, error: "Please enter an expense description." };
       }
@@ -1866,6 +2143,38 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
           error: `Please enter an amount greater than ${formatInrFromPaise(0)}.`,
         };
       }
+
+      if (authUser) {
+        const res = await apiRequest<{ expense: WeddingExpense }>(
+          `/api/expenses/${expenseId}`,
+          {
+            method: "PATCH",
+            body: JSON.stringify({
+              ...(patch.title !== undefined ? { title: patch.title.trim() } : {}),
+              ...(patch.amountRupees !== undefined
+                ? { amountPaise: Math.max(1, rupeesToPaise(patch.amountRupees)) }
+                : {}),
+              ...(patch.expenseDate !== undefined
+                ? { expenseDate: patch.expenseDate }
+                : {}),
+              ...(patch.category !== undefined ? { category: patch.category } : {}),
+              ...(patch.eventId !== undefined ? { eventId: patch.eventId || null } : {}),
+              ...(patch.vendorId !== undefined ? { vendorId: patch.vendorId || null } : {}),
+              ...(patch.notes !== undefined ? { notes: patch.notes.trim() || null } : {}),
+            }),
+          }
+        );
+        if (!res.ok) return { ok: false, error: res.error };
+
+        setState((prev) => ({
+          ...prev,
+          expenses: prev.expenses
+            .map((ex) => (ex.id === expenseId ? res.data.expense : ex))
+            .sort((a, b) => b.expenseDate.localeCompare(a.expenseDate)),
+        }));
+        return { ok: true };
+      }
+
       const { amountRupees, ...rest } = patch;
       const nextPatch: Partial<Omit<WeddingExpense, "id">> = {
         ...rest,
@@ -1882,18 +2191,29 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       }));
       return { ok: true };
     },
-    []
+    [authUser]
   );
 
-  const deleteExpense = useCallback((expenseId: string) => {
-    setState((prev) => ({
-      ...prev,
-      expenses: prev.expenses.filter((ex) => ex.id !== expenseId),
-    }));
-  }, []);
+  const deleteExpense = useCallback(
+    async (expenseId: string): Promise<ActionResult> => {
+      if (authUser) {
+        const res = await apiRequest<{ deleted: boolean }>(`/api/expenses/${expenseId}`, {
+          method: "DELETE",
+        });
+        if (!res.ok) return { ok: false, error: res.error };
+      }
+
+      setState((prev) => ({
+        ...prev,
+        expenses: prev.expenses.filter((ex) => ex.id !== expenseId),
+      }));
+      return { ok: true };
+    },
+    [authUser]
+  );
 
   const addVendor = useCallback(
-    (input: {
+    async (input: {
       name: string;
       category: VendorCategory;
       contactPerson: string | null;
@@ -1904,23 +2224,48 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       agreedCostRupees: number | null;
       eventIds: string[];
       notes: string;
-    }): ActionResult => {
-      if (!input.name.trim()) {
-        return { ok: false, error: "Please enter the vendor name." };
+    }): Promise<ActionResult> => {
+      const validationError = validateVendorFields(input);
+      if (validationError) {
+        return { ok: false, error: validationError };
       }
-      if (
-        input.agreedCostRupees !== null &&
-        (!Number.isFinite(input.agreedCostRupees) || input.agreedCostRupees < 0)
-      ) {
-        return { ok: false, error: "Agreed cost must be 0 or higher." };
+
+      const agreedCostPaise =
+        input.agreedCostRupees !== null ? rupeesToPaise(input.agreedCostRupees) : null;
+
+      if (authUser) {
+        const res = await apiRequest<{ vendor: WeddingVendor }>("/api/vendors", {
+          method: "POST",
+          body: JSON.stringify({
+            name: input.name.trim(),
+            category: input.category,
+            contactPerson: input.contactPerson?.trim() || null,
+            phone: input.phone?.trim() || null,
+            email: input.email?.trim() || null,
+            address: input.address?.trim() || null,
+            website: input.website?.trim() || null,
+            agreedCostPaise,
+            eventIds: input.eventIds,
+            notes: input.notes.trim() || null,
+          }),
+        });
+        if (!res.ok) return { ok: false, error: res.error };
+
+        setState((prev) => ({
+          ...prev,
+          vendors: [...prev.vendors, res.data.vendor].sort((a, b) =>
+            a.name.localeCompare(b.name)
+          ),
+        }));
+        return { ok: true };
       }
-      const { agreedCostRupees, ...rest } = input;
+
+      const { agreedCostRupees: _ignoredCost, ...rest } = input;
       const vendor: WeddingVendor = {
         id: createId("vnd"),
         ...rest,
         name: input.name.trim(),
-        agreedCostPaise:
-          agreedCostRupees !== null ? rupeesToPaise(agreedCostRupees) : null,
+        agreedCostPaise,
         source: "MANUAL",
         externalPlaceId: null,
       };
@@ -1930,13 +2275,40 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       }));
       return { ok: true };
     },
-    []
+    [authUser]
   );
 
   const addVendorFromDiscovery = useCallback(
-    (discovered: DiscoveredVendor): ActionResult => {
+    async (discovered: DiscoveredVendor): Promise<ActionResult> => {
       if (state.vendors.some((v) => v.externalPlaceId === discovered.externalPlaceId)) {
         return { ok: false, error: "This vendor is already saved in My Vendors." };
+      }
+
+      if (authUser) {
+        const res = await apiRequest<{ vendor: WeddingVendor }>("/api/vendors", {
+          method: "POST",
+          body: JSON.stringify({
+            name: discovered.name,
+            category: discovered.category,
+            phone: discovered.phone,
+            address: discovered.address,
+            website: discovered.website,
+            agreedCostPaise: null,
+            eventIds: [],
+            notes: `Saved from Vendor Discovery (${discovered.rating} rating).`,
+            source: "GOOGLE_PLACES",
+            externalPlaceId: discovered.externalPlaceId,
+          }),
+        });
+        if (!res.ok) return { ok: false, error: res.error };
+
+        setState((prev) => ({
+          ...prev,
+          vendors: [...prev.vendors, res.data.vendor].sort((a, b) =>
+            a.name.localeCompare(b.name)
+          ),
+        }));
+        return { ok: true };
       }
 
       const vendor: WeddingVendor = {
@@ -1960,26 +2332,64 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       }));
       return { ok: true };
     },
-    [state.vendors]
+    [authUser, state.vendors]
   );
 
   const updateVendor = useCallback(
-    (
+    async (
       vendorId: string,
       patch: Partial<Omit<WeddingVendor, "id" | "agreedCostPaise">> & {
         agreedCostRupees?: number | null;
       }
-    ): ActionResult => {
-      if (patch.name !== undefined && !patch.name.trim()) {
-        return { ok: false, error: "Please enter the vendor name." };
+    ): Promise<ActionResult> => {
+      const validationError = validateVendorFields(patch);
+      if (validationError) {
+        return { ok: false, error: validationError };
       }
-      if (
-        patch.agreedCostRupees !== undefined &&
-        patch.agreedCostRupees !== null &&
-        (!Number.isFinite(patch.agreedCostRupees) || patch.agreedCostRupees < 0)
-      ) {
-        return { ok: false, error: "Agreed cost must be 0 or higher." };
+
+      if (authUser) {
+        const res = await apiRequest<{ vendor: WeddingVendor }>(
+          `/api/vendors/${vendorId}`,
+          {
+            method: "PATCH",
+            body: JSON.stringify({
+              ...(patch.name !== undefined ? { name: patch.name.trim() } : {}),
+              ...(patch.category !== undefined ? { category: patch.category } : {}),
+              ...(patch.contactPerson !== undefined
+                ? { contactPerson: patch.contactPerson?.trim() || null }
+                : {}),
+              ...(patch.phone !== undefined ? { phone: patch.phone?.trim() || null } : {}),
+              ...(patch.email !== undefined ? { email: patch.email?.trim() || null } : {}),
+              ...(patch.address !== undefined
+                ? { address: patch.address?.trim() || null }
+                : {}),
+              ...(patch.website !== undefined
+                ? { website: patch.website?.trim() || null }
+                : {}),
+              ...(patch.agreedCostRupees !== undefined
+                ? {
+                    agreedCostPaise:
+                      patch.agreedCostRupees !== null
+                        ? rupeesToPaise(patch.agreedCostRupees)
+                        : null,
+                  }
+                : {}),
+              ...(patch.eventIds !== undefined ? { eventIds: patch.eventIds } : {}),
+              ...(patch.notes !== undefined ? { notes: patch.notes?.trim() || null } : {}),
+            }),
+          }
+        );
+        if (!res.ok) return { ok: false, error: res.error };
+
+        setState((prev) => ({
+          ...prev,
+          vendors: prev.vendors
+            .map((v) => (v.id === vendorId ? res.data.vendor : v))
+            .sort((a, b) => a.name.localeCompare(b.name)),
+        }));
+        return { ok: true };
       }
+
       const { agreedCostRupees, ...rest } = patch;
       const nextPatch: Partial<Omit<WeddingVendor, "id">> = {
         ...rest,
@@ -1999,18 +2409,29 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       }));
       return { ok: true };
     },
-    []
+    [authUser]
   );
 
-  const deleteVendor = useCallback((vendorId: string) => {
-    setState((prev) => ({
-      ...prev,
-      vendors: prev.vendors.filter((v) => v.id !== vendorId),
-      expenses: prev.expenses.map((ex) =>
-        ex.vendorId === vendorId ? { ...ex, vendorId: null } : ex
-      ),
-    }));
-  }, []);
+  const deleteVendor = useCallback(
+    async (vendorId: string): Promise<ActionResult> => {
+      if (authUser) {
+        const res = await apiRequest<{ deleted: boolean }>(`/api/vendors/${vendorId}`, {
+          method: "DELETE",
+        });
+        if (!res.ok) return { ok: false, error: res.error };
+      }
+
+      setState((prev) => ({
+        ...prev,
+        vendors: prev.vendors.filter((v) => v.id !== vendorId),
+        expenses: prev.expenses.map((ex) =>
+          ex.vendorId === vendorId ? { ...ex, vendorId: null } : ex
+        ),
+      }));
+      return { ok: true };
+    },
+    [authUser]
+  );
 
   const uploadPhoto = useCallback(
     (input: {
@@ -2059,6 +2480,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     () => ({
       state,
       hydrated,
+      collectionsReady,
       authLoading,
       isAuthenticated: Boolean(authUser),
       authUser,
@@ -2111,6 +2533,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     [
       state,
       hydrated,
+      collectionsReady,
       authLoading,
       authUser,
       authenticatedGalleryUrl,

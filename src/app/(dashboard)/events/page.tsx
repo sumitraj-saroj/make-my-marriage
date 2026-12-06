@@ -64,8 +64,19 @@ function makeEmptyForm(defaultDate: string): EventFormState {
 }
 
 export default function EventsPage() {
-  const { state, isAuthenticated, addEvent, updateEvent, getEventDeleteImpact, fetchEventDeleteImpact, deleteEvent } = useWorkspace();
+  const {
+    state,
+    isAuthenticated,
+    addEvent,
+    updateEvent,
+    uploadEventCoverPhoto,
+    removeEventCoverPhoto,
+    getEventDeleteImpact,
+    fetchEventDeleteImpact,
+    deleteEvent,
+  } = useWorkspace();
   const timeZone = state.wedding.timeZone;
+  const [uploadingCover, setUploadingCover] = useState(false);
 
   const sortedEvents = useMemo(
     () => sortEventsChronologically(state.events),
@@ -136,12 +147,43 @@ export default function EventsPage() {
     e.target.value = "";
     if (!file) return;
     setFormError(null);
+
+    if (editingId) {
+      setUploadingCover(true);
+      try {
+        const res = await uploadEventCoverPhoto(editingId, file);
+        if (!res.ok) {
+          setFormError(res.error ?? "Unable to upload cover image.");
+        }
+      } finally {
+        setUploadingCover(false);
+      }
+      return;
+    }
+
     const result = await readImageFileAsDataUrl(file);
     if (!result.ok) {
       setFormError(result.error);
       return;
     }
     setForm((f) => ({ ...f, coverDataUrl: result.dataUrl }));
+  };
+
+  const handleRemoveCover = async () => {
+    setFormError(null);
+    if (editingId) {
+      setUploadingCover(true);
+      try {
+        const res = await removeEventCoverPhoto(editingId);
+        if (!res.ok) {
+          setFormError(res.error ?? "Unable to remove cover image.");
+          return;
+        }
+      } finally {
+        setUploadingCover(false);
+      }
+    }
+    setForm((f) => ({ ...f, coverDataUrl: null }));
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -202,6 +244,13 @@ export default function EventsPage() {
     () => state.events.find((ev) => ev.id === confirmDeleteId) ?? null,
     [state.events, confirmDeleteId]
   );
+
+  const previewCoverUrl = useMemo(() => {
+    if (editingId) {
+      return state.events.find((ev) => ev.id === editingId)?.coverDataUrl ?? null;
+    }
+    return form.coverDataUrl;
+  }, [editingId, state.events, form.coverDataUrl]);
 
   const syncDeleteImpact = useMemo(
     () => (confirmDeleteId ? getEventDeleteImpact(confirmDeleteId) : null),
@@ -628,39 +677,45 @@ export default function EventsPage() {
                 <span className="block text-xs font-semibold text-[#18181B]">
                   Cover Image (optional)
                 </span>
-                {isAuthenticated ? (
+                {isAuthenticated && !editingId ? (
                   <p className="rounded-xl border border-[#E7E2DA] bg-[#FAF8F5] px-3.5 py-2.5 text-xs text-[#57534E]">
-                    Cloud cover uploads arrive in Phase 2 (Cloudflare R2).
+                    Save this ceremony first, then click Edit on its card to upload a cover photo.
                   </p>
                 ) : (
                   <>
                     <div className="flex flex-wrap items-center gap-2.5">
                       <label className="min-h-[38px] inline-flex items-center gap-2 rounded-full border border-[#D8CEC2] bg-[#FAF8F5] hover:bg-[#F3EFE8] px-3.5 text-xs font-medium text-[#18181B] cursor-pointer">
                         <ImagePlus className="w-3.5 h-3.5 text-[#7C2D36]" />
-                        {form.coverDataUrl ? "Replace Cover Image" : "Upload Cover Image"}
+                        {uploadingCover
+                          ? "Uploading..."
+                          : previewCoverUrl
+                            ? "Replace Cover Image"
+                            : "Upload Cover Image"}
                         <input
                           type="file"
+                          disabled={uploadingCover}
                           accept="image/jpeg,image/png,image/heic,image/heif,image/webp"
                           onChange={handleCoverUpload}
                           className="sr-only"
                         />
                       </label>
-                      {form.coverDataUrl && (
+                      {previewCoverUrl && (
                         <button
                           type="button"
-                          onClick={() => setForm((f) => ({ ...f, coverDataUrl: null }))}
-                          className="min-h-[38px] inline-flex items-center gap-1 rounded-full border border-[#E7E2DA] bg-white hover:bg-red-50 px-3 text-xs font-medium text-[#991B1B] cursor-pointer"
+                          disabled={uploadingCover}
+                          onClick={handleRemoveCover}
+                          className="min-h-[38px] inline-flex items-center gap-1 rounded-full border border-[#E7E2DA] bg-white hover:bg-red-50 px-3 text-xs font-medium text-[#991B1B] cursor-pointer disabled:opacity-50"
                         >
                           <X className="w-3.5 h-3.5" />
                           Remove
                         </button>
                       )}
                     </div>
-                    {form.coverDataUrl && (
+                    {previewCoverUrl && (
                       <div className="overflow-hidden rounded-xl border border-[#E7E2DA] max-w-xs aspect-[16/8]">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img
-                          src={form.coverDataUrl}
+                          src={previewCoverUrl}
                           alt="Event cover preview"
                           className="w-full h-full object-cover"
                         />

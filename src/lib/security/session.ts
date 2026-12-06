@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import type mongoose from "mongoose";
 import { connectToDatabase } from "@/lib/db/mongoose";
+import { signR2KeyOrNull } from "@/lib/storage/r2";
 import { Membership } from "@/models/Membership";
 import { Session } from "@/models/Session";
 import { User } from "@/models/User";
@@ -34,6 +35,7 @@ export interface AuthWeddingSummary {
   description: string;
   weddingDate: string;
   timeZone: string;
+  coverDataUrl: string | null;
   location: {
     formattedAddress: string;
     city: string;
@@ -158,6 +160,7 @@ export async function getCurrentAuthContext(): Promise<AuthContext | null> {
       .lean();
 
     if (wedding) {
+      const coverDataUrl = await signR2KeyOrNull(wedding.coverPhotoKey);
       weddingSummary = {
         id: wedding._id.toString(),
         brideName: wedding.brideName,
@@ -166,6 +169,7 @@ export async function getCurrentAuthContext(): Promise<AuthContext | null> {
         description: wedding.description ?? "",
         weddingDate: wedding.weddingDate,
         timeZone: wedding.timeZone,
+        coverDataUrl,
         location: {
           formattedAddress: wedding.location.formattedAddress,
           city: wedding.location.city ?? "",

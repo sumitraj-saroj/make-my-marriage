@@ -8,6 +8,8 @@ export const ALLOWED_IMAGE_MIME_TYPES = [
   "image/webp",
 ] as const;
 
+export type AllowedImageMimeType = (typeof ALLOWED_IMAGE_MIME_TYPES)[number];
+
 export const MAX_PHOTO_SIZE_BYTES = 15 * 1024 * 1024; // 15 MB per PRD & System Design
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -152,12 +154,33 @@ export function getImageExtensionFromMime(mimeType: string): string {
   return MIME_EXTENSION_MAP[mimeType.toLowerCase()] ?? "jpg";
 }
 
+const EXTENSION_MIME_MAP: Record<string, AllowedImageMimeType> = {
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  png: "image/png",
+  webp: "image/webp",
+  heic: "image/heic",
+  heif: "image/heif",
+};
+
+/**
+ * Resolve a normalized V1 image MIME type from File.type or filename extension fallback.
+ */
+export function resolveImageMimeType(file: File): AllowedImageMimeType | null {
+  const rawType = file.type.trim().toLowerCase();
+  if (rawType === "image/jpg") return "image/jpeg";
+  if (ALLOWED_IMAGE_MIME_TYPES.includes(rawType as AllowedImageMimeType)) {
+    return rawType as AllowedImageMimeType;
+  }
+  const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
+  return EXTENSION_MIME_MAP[ext] ?? null;
+}
+
 /**
  * Validate an image file against V1 MIME type and 15 MB size limits.
  */
 export function validateImageFile(file: File): string | null {
-  const mime = file.type.toLowerCase();
-  if (!ALLOWED_IMAGE_MIME_TYPES.includes(mime as (typeof ALLOWED_IMAGE_MIME_TYPES)[number])) {
+  if (!resolveImageMimeType(file)) {
     return "Only JPEG, PNG, HEIC, HEIF, and WebP photos are supported in V1 (no videos).";
   }
   if (file.size < 1 || file.size > MAX_PHOTO_SIZE_BYTES) {

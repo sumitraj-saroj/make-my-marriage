@@ -8,6 +8,7 @@ Live progress tracker for **Make My Marriage** alongside the architecture docs i
 - **Interactive Frontend Workspace & Public Guest Portal (`src/`):** Complete (client-side `localStorage` persistence seeded with Sumit & Princi demo wedding)
 - **Authentication, Sessions & Wedding Onboarding (`Phase 1A`):** Complete (MongoDB + Mongoose models, `scrypt` hashing, HTTP-only `mmm_session` cookies, `/onboarding`, `/signup`, `/login`, `/create-wedding`, `/forgot-password`, `/reset-password`)
 - **Workspace Domain APIs (`Phase 1B`):** Complete — **Slices 1–4 shipped** (MongoDB persistence for Wedding Profile, Settings, Website Builder, Gallery/Livestream settings, Events CRUD with transactional cascade delete, SSR Public Website `/w/[slug]`, Guests CRUD + CSV Import, Zero-Login `/invite/[token]` RSVP, Resend + `EmailJob` email invitations, Tasks CRUD, INR Expenses CRUD + category summary, Vendors CRUD + transactional delete, Family Member collaboration + `/accept-invite`, and Resend member invite & password reset emails)
+- **Cloudflare R2 Photos, QR Gallery & Cover Images (`Phase 2`):** Complete (Code & Tests Shipped; `R2_*` env vars left blank in `.env.local` so live R2 uploads return `503 STORAGE_NOT_CONFIGURED` until bucket credentials are supplied) — Presigned direct-to-R2 photo & cover uploads with 16-byte magic signature verification, atomic `PENDING -> READY` promotion, `DELETED` tombstones, cursor pagination, SSR `/g/[token]` guest portal, signed `/w/[slug]` website gallery & cover previews, and demo-mode compatibility (`localStorage`)
 
 ---
 
@@ -96,9 +97,18 @@ Live progress tracker for **Make My Marriage** alongside the architecture docs i
 - Migrated `WorkspaceProvider` (`src/lib/workspace/store.tsx`) and `/tasks`, `/expenses`, `/vendors`, `/settings`, and `/dashboard` to async MongoDB persistence while preserving demo mode in `localStorage`.
 - Verified with `tsc --noEmit`, `next build`, end-to-end API & RBAC verification against MongoDB Atlas + Resend, and live preview browser checks across desktop (`1274x800`) and mobile (`375x812`).
 
+### 12. Phase 2: Cloudflare R2 Photos, Private QR Gallery (`/g/[token]`) & Cover Images
+- Installed `@aws-sdk/client-s3` and `@aws-sdk/s3-request-presigner` (`package.json`) and built the S3-compatible R2 storage client in `src/lib/storage/r2.ts` with private-bucket presigned `PUT` (binding `Content-Type` and `Content-Length`), presigned `GET` (inline and `ResponseContentDisposition: attachment`), ETag-conditional `CopyObject`, R2-first object deletion, 16-byte image magic-byte container validation (`jpeg`, `png`, `webp`, `heic`/`heif`), and graceful `503 STORAGE_NOT_CONFIGURED` errors when `R2_*` credentials are absent.
+- Built shared Zod schemas (`src/lib/validation/photos.ts`), client-side presigned upload flow helpers (`src/lib/storage/upload-client.ts`, extension MIME fallback via `resolveImageMimeType`), and `src/modules/gallery/service.ts` implementing cursor-paginated photo queries (`Album` + `Other Memories` keyset cursors), `PENDING -> READY` atomic promotion within 24h confirmation grace, `DELETED` tombstones, wedding & event cover confirmation/removal, and public `/g/[token]` queries & guest uploads.
+- Added Route Handlers with `Cache-Control: no-store` on `/api/photos/*` and `/api/weddings/current/cover/*`, and `PUBLIC_INVITE_SECURITY_HEADERS` (`no-store`, `noindex, nofollow`, `no-referrer`) + rate limits on `/api/public/gallery/[token]`, `/upload-intent`, and `/confirm`.
+- Updated `src/modules/wedding/service.ts`, `src/modules/event/service.ts`, `src/lib/security/session.ts`, `src/modules/website/service.ts`, and `GET /api/public/website/[slug]` to sign `wedding.coverDataUrl`, `events[].coverDataUrl`, and public website gallery previews when `website.showGallery && gallery.isEnabled`, and clean up deleted event cover keys from R2 post-transaction.
+- Migrated `WorkspaceProvider` (`src/lib/workspace/store.tsx`), `/dashboard`, `/photos`, `/settings`, `/events`, and SSR `/g/[token]` (`src/app/(public)/g/[token]/page.tsx` + `PublicGuestGalleryView.tsx`) to direct-to-R2 uploads, server album filtering, `photosAllTotal` counts, cursor `Load More`, attachment downloads, cover management, and guest lightbox viewing without guest delete controls.
+- Verified with `tsc --noEmit`, `next build`, magic-byte verification, live MongoDB Atlas API & security header checks, and Playwright browser checks on desktop (`1274x800`) and mobile (`375x812`). *(Live R2 object transfers await adding `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, and `R2_BUCKET_NAME` in `.env.local`.)*
+
 ---
 
 ## Staged Next Milestones
 
-- **Cloudflare R2 & Media Uploads (`Phase 2`):** Add R2 presigned photo uploads (`MAX_PHOTO_SIZE_BYTES = 15 MB`) for `/photos`, `/g/[token]`, and wedding/event cover images.
-- **Live Vendor Search & Verification (`Phase 3`):** Wire Google Places API proxy behind `/api/weddings/[id]/vendors/search`, add API/integration test coverage, and complete production deployment checks.
+- **Testing, Favicon & Deployment Setup:** Add repeatable Vitest + Playwright API/E2E scripts (`package.json`), brand `icon.svg` favicon (eliminating `/favicon.ico` 404s), and `vercel.json` cron configuration for `/api/internal/jobs/email`.
+- **Live Vendor Search (`Phase 3`):** Add `VendorSearchCache` + `GET /api/vendors/discover` & `POST /api/vendors/from-place` (Google Places API when configured, or free cardless OpenStreetMap/curated fallback).
+- **Live Cloud Media Activation (Optional / As Needed):** Populate `R2_*` credentials in `.env.local` with CORS + `staging/` lifecycle rules, or add a cardless storage fallback adapter.

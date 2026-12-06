@@ -129,6 +129,7 @@ export function createAuthenticatedWeddingState(params: {
       youtubeUrl: string | null;
       videoId: string | null;
     };
+    coverDataUrl?: string | null;
   };
   member: {
     id: string;
@@ -149,7 +150,7 @@ export function createAuthenticatedWeddingState(params: {
       weddingDate: wedding.weddingDate,
       timeZone: wedding.timeZone,
       coverLabel: `${wedding.groomName} & ${wedding.brideName}`,
-      coverDataUrl: null,
+      coverDataUrl: wedding.coverDataUrl ?? null,
       location: {
         formattedAddress: wedding.location.formattedAddress,
         city: wedding.location.city,

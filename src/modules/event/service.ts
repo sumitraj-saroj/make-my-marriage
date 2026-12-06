@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 import { ApiError, parseObjectIdParam } from "@/lib/api/response";
 import { connectToDatabase } from "@/lib/db/mongoose";
 import type { CreateEventInput, UpdateEventInput } from "@/lib/validation/events";
+import { deleteR2Object, isR2Configured, signR2KeyOrNull } from "@/lib/storage/r2";
 import { Event, type EventDoc } from "@/models/Event";
 import { Expense } from "@/models/Expense";
 import { Guest } from "@/models/Guest";
@@ -10,7 +11,10 @@ import { Task } from "@/models/Task";
 import { Vendor } from "@/models/Vendor";
 import type { WeddingEvent } from "@/types/wedding";
 
-export function serializeEventDto(ev: EventDoc): WeddingEvent {
+export function serializeEventDto(
+  ev: EventDoc,
+  coverDataUrl: string | null = null
+): WeddingEvent {
   return {
     id: ev._id.toString(),
     name: ev.name,
@@ -22,8 +26,21 @@ export function serializeEventDto(ev: EventDoc): WeddingEvent {
     mapUrl: ev.mapUrl ?? null,
     description: ev.description ?? "",
     dressCode: ev.dressCode ?? "",
-    coverDataUrl: null,
+    coverDataUrl,
   };
+}
+
+export async function serializeEventDtoWithSignedCover(
+  ev: EventDoc
+): Promise<WeddingEvent> {
+  const coverDataUrl = await signR2KeyOrNull(ev.coverPhotoKey);
+  return serializeEventDto(ev, coverDataUrl);
+}
+
+export async function serializeEventsWithSignedCovers(
+  docs: EventDoc[]
+): Promise<WeddingEvent[]> {
+  return Promise.all(docs.map((doc) => serializeEventDtoWithSignedCover(doc)));
 }
 
 export async function listWeddingEvents(weddingId: string): Promise<WeddingEvent[]> {
@@ -34,7 +51,7 @@ export async function listWeddingEvents(weddingId: string): Promise<WeddingEvent
     .sort({ startsAt: 1, _id: 1 })
     .lean();
 
-  return docs.map((doc) => serializeEventDto(doc as EventDoc));
+  return serializeEventsWithSignedCovers(docs as EventDoc[]);
 }
 
 export async function createWeddingEvent(
@@ -74,7 +91,7 @@ export async function getWeddingEvent(
     throw new ApiError(404, "NOT_FOUND", "Event not found.");
   }
 
-  return serializeEventDto(doc as EventDoc);
+  return serializeEventDtoWithSignedCover(doc as EventDoc);
 }
 
 export async function updateWeddingEvent(
@@ -129,7 +146,7 @@ export async function updateWeddingEvent(
     throw new ApiError(404, "NOT_FOUND", "Event not found.");
   }
 
-  return serializeEventDto(updated as EventDoc);
+  return serializeEventDtoWithSignedCover(updated as EventDoc);
 }
 
 export async function getEventDeleteImpact(weddingId: string, rawEventId: string) {
@@ -168,6 +185,7 @@ export async function deleteWeddingEvent(weddingId: string, rawEventId: string) 
   await connectToDatabase();
   const eventId = parseObjectIdParam(rawEventId, "eventId");
   const wId = new mongoose.Types.ObjectId(weddingId);
+  let deletedCoverKey: string | null = null;
 
   const dbSession = await mongoose.startSession();
   try {
@@ -179,6 +197,7 @@ export async function deleteWeddingEvent(weddingId: string, rawEventId: string) 
       if (!deleted) {
         throw new ApiError(404, "NOT_FOUND", "Event not found.");
       }
+      deletedCoverKey = deleted.coverPhotoKey ?? null;
 
       await Promise.all([
         Guest.updateMany(
@@ -210,6 +229,10 @@ export async function deleteWeddingEvent(weddingId: string, rawEventId: string) 
     });
   } finally {
     await dbSession.endSession();
+  }
+
+  if (deletedCoverKey && isR2Configured()) {
+    await deleteR2Object(deletedCoverKey, { ignoreMissing: true }).catch(() => {});
   }
 
   return { deleted: true };

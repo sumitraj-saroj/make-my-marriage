@@ -11,6 +11,7 @@ import type {
   UpdateWebsiteInput,
 } from "@/lib/validation/wedding";
 import { parseYouTubeVideoId, slugifyWebsiteSlug } from "@/lib/workspace/helpers";
+import { signR2KeyOrNull } from "@/lib/storage/r2";
 import { zonedDateTimeToIso } from "@/lib/workspace/labels";
 import { Event } from "@/models/Event";
 import { Expense } from "@/models/Expense";
@@ -58,7 +59,10 @@ function classifyDuplicateKeyError(
   return "SLUG_OR_TOKEN";
 }
 
-export function serializeWeddingDto(wedding: WeddingDoc) {
+export function serializeWeddingDto(
+  wedding: WeddingDoc,
+  coverDataUrl: string | null = null
+) {
   return {
     id: wedding._id.toString(),
     brideName: wedding.brideName,
@@ -67,6 +71,7 @@ export function serializeWeddingDto(wedding: WeddingDoc) {
     description: wedding.description ?? "",
     weddingDate: wedding.weddingDate,
     timeZone: wedding.timeZone,
+    coverDataUrl,
     location: {
       formattedAddress: wedding.location.formattedAddress,
       city: wedding.location.city ?? "",
@@ -92,6 +97,11 @@ export function serializeWeddingDto(wedding: WeddingDoc) {
       videoId: wedding.livestream?.videoId ?? null,
     },
   };
+}
+
+export async function serializeWeddingDtoWithSignedCover(wedding: WeddingDoc) {
+  const coverDataUrl = await signR2KeyOrNull(wedding.coverPhotoKey);
+  return serializeWeddingDto(wedding, coverDataUrl);
 }
 
 export async function createWeddingForUser(params: {
@@ -288,7 +298,7 @@ export async function getCurrentWedding(weddingId: string) {
     throw new ApiError(404, "NOT_FOUND", "Wedding workspace not found.");
   }
 
-  return serializeWeddingDto(wedding as WeddingDoc);
+  return serializeWeddingDtoWithSignedCover(wedding as WeddingDoc);
 }
 
 export async function updateCurrentWedding(weddingId: string, input: UpdateWeddingInput) {
@@ -331,7 +341,7 @@ export async function updateCurrentWedding(weddingId: string, input: UpdateWeddi
     throw new ApiError(404, "NOT_FOUND", "Wedding workspace not found.");
   }
 
-  return serializeWeddingDto(wedding as WeddingDoc);
+  return serializeWeddingDtoWithSignedCover(wedding as WeddingDoc);
 }
 
 export async function updateCurrentWebsite(weddingId: string, input: UpdateWebsiteInput) {

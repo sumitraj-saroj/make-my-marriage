@@ -2,7 +2,12 @@ import { connectToDatabase } from "@/lib/db/mongoose";
 import { createInitialWorkspaceState } from "@/lib/workspace/seed";
 import { Event, type EventDoc } from "@/models/Event";
 import { Wedding } from "@/models/Wedding";
-import { serializeEventDto } from "@/modules/event/service";
+import {
+  serializeEventDto,
+  serializeEventsWithSignedCovers,
+} from "@/modules/event/service";
+import { signR2KeyOrNull } from "@/lib/storage/r2";
+import { listSignedGalleryPreviewPhotos } from "@/modules/gallery/service";
 import type { WeddingEvent, WeddingPhoto, WeddingProfile } from "@/types/wedding";
 
 export type PublicWebsiteLookupResult =
@@ -84,14 +89,24 @@ export async function getPublicWebsiteBySlug(
         },
       };
 
+      const [signedWeddingCover, signedEvents, previewPhotos] = await Promise.all([
+        signR2KeyOrNull(wedding.coverPhotoKey),
+        serializeEventsWithSignedCovers(eventDocs as EventDoc[]),
+        wedding.website.showGallery && wedding.gallery.isEnabled
+          ? listSignedGalleryPreviewPhotos(wedding._id.toString(), 6)
+          : Promise.resolve([]),
+      ]);
+
       return {
         kind: "READY",
         isDemo: false,
         isDraftPreview: !wedding.website.isPublished,
-        wedding: profile,
-        events: eventDocs.map((doc) => serializeEventDto(doc as EventDoc)),
-        // Phase 2 R2 signed gallery preview URLs will populate here when website.showGallery is true
-        photos: [],
+        wedding: {
+          ...profile,
+          coverDataUrl: signedWeddingCover,
+        },
+        events: signedEvents,
+        photos: previewPhotos,
       };
     }
   } catch {

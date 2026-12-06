@@ -24,6 +24,7 @@ export async function GET(
         description: result.wedding.description,
         weddingDate: result.wedding.weddingDate,
         timeZone: result.wedding.timeZone,
+        coverDataUrl: result.wedding.coverDataUrl,
         location: result.wedding.location,
         website: result.wedding.website,
         livestream: result.wedding.livestream,
@@ -32,7 +33,7 @@ export async function GET(
         },
       },
       events: result.events,
-      photosCount: result.photos.length,
+      photos: result.photos,
     });
   } catch (err) {
     return apiError(err);

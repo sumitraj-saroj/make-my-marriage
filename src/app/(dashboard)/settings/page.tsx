@@ -18,10 +18,7 @@ import {
 } from "lucide-react";
 import { useWorkspace } from "@/lib/workspace/store";
 import { COMMON_TIMEZONES } from "@/lib/workspace/labels";
-import {
-  formatEventDateLabel,
-  readImageFileAsDataUrl,
-} from "@/lib/workspace/helpers";
+import { formatEventDateLabel } from "@/lib/workspace/helpers";
 import type { MemberRole, WeddingMember } from "@/types/wedding";
 
 export default function SettingsPage() {
@@ -31,6 +28,8 @@ export default function SettingsPage() {
     activeMember,
     isAuthenticated,
     updateWeddingDetails,
+    uploadWeddingCoverPhoto,
+    removeWeddingCoverPhoto,
     inviteMember,
     revokeMemberInvite,
     updateMemberRole,
@@ -53,6 +52,7 @@ export default function SettingsPage() {
     coverDataUrl: wedding.coverDataUrl,
   });
   const [coverError, setCoverError] = useState<string | null>(null);
+  const [uploadingCover, setUploadingCover] = useState(false);
   const [detailsError, setDetailsError] = useState<string | null>(null);
   const [detailsSaved, setDetailsSaved] = useState(false);
   const [savingDetails, setSavingDetails] = useState(false);
@@ -77,12 +77,29 @@ export default function SettingsPage() {
     e.target.value = "";
     if (!file) return;
     setCoverError(null);
-    const result = await readImageFileAsDataUrl(file);
-    if (!result.ok) {
-      setCoverError(result.error);
-      return;
+    setUploadingCover(true);
+    try {
+      const res = await uploadWeddingCoverPhoto(file);
+      if (!res.ok) {
+        setCoverError(res.error ?? "Unable to upload cover photo.");
+        return;
+      }
+    } finally {
+      setUploadingCover(false);
     }
-    setDetails((d) => ({ ...d, coverDataUrl: result.dataUrl }));
+  };
+
+  const handleRemoveCover = async () => {
+    setCoverError(null);
+    setUploadingCover(true);
+    try {
+      const res = await removeWeddingCoverPhoto();
+      if (!res.ok) {
+        setCoverError(res.error ?? "Unable to remove cover photo.");
+      }
+    } finally {
+      setUploadingCover(false);
+    }
   };
 
   const [inviteEmail, setInviteEmail] = useState("");
@@ -333,49 +350,48 @@ export default function SettingsPage() {
           <span className="block text-xs font-semibold text-[#18181B]">
             Wedding Cover Photo (shown on public website)
           </span>
-          {isAuthenticated ? (
-            <p className="text-xs text-[#57534E] rounded-xl border border-[#E7E2DA] bg-[#FAF8F5] px-3.5 py-2.5">
-              Cloud cover photo uploads arrive in Phase 2 (Cloudflare R2).
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="min-h-[40px] inline-flex items-center gap-2 rounded-full border border-[#D8CEC2] bg-[#FAF8F5] hover:bg-[#F3EFE8] px-4 text-xs font-medium text-[#18181B] cursor-pointer">
+              <ImagePlus className="w-4 h-4 text-[#7C2D36]" />
+              {uploadingCover
+                ? "Uploading..."
+                : details.coverDataUrl
+                  ? "Replace Cover Photo"
+                  : "Upload Cover Photo"}
+              <input
+                type="file"
+                disabled={uploadingCover}
+                accept="image/jpeg,image/png,image/heic,image/heif,image/webp"
+                onChange={handleCoverUpload}
+                className="sr-only"
+              />
+            </label>
+            {details.coverDataUrl && (
+              <button
+                type="button"
+                disabled={uploadingCover}
+                onClick={handleRemoveCover}
+                className="min-h-[40px] inline-flex items-center gap-1.5 rounded-full border border-[#E7E2DA] bg-white hover:bg-red-50 px-3.5 text-xs font-medium text-[#991B1B] cursor-pointer disabled:opacity-50"
+              >
+                <X className="w-3.5 h-3.5" />
+                Remove Cover
+              </button>
+            )}
+          </div>
+          {coverError && (
+            <p role="alert" className="text-xs font-medium text-[#991B1B]">
+              {coverError}
             </p>
-          ) : (
-            <>
-              <div className="flex flex-wrap items-center gap-3">
-                <label className="min-h-[40px] inline-flex items-center gap-2 rounded-full border border-[#D8CEC2] bg-[#FAF8F5] hover:bg-[#F3EFE8] px-4 text-xs font-medium text-[#18181B] cursor-pointer">
-                  <ImagePlus className="w-4 h-4 text-[#7C2D36]" />
-                  {details.coverDataUrl ? "Replace Cover Photo" : "Upload Cover Photo"}
-                  <input
-                    type="file"
-                    accept="image/jpeg,image/png,image/heic,image/heif,image/webp"
-                    onChange={handleCoverUpload}
-                    className="sr-only"
-                  />
-                </label>
-                {details.coverDataUrl && (
-                  <button
-                    type="button"
-                    onClick={() => setDetails((d) => ({ ...d, coverDataUrl: null }))}
-                    className="min-h-[40px] inline-flex items-center gap-1.5 rounded-full border border-[#E7E2DA] bg-white hover:bg-red-50 px-3.5 text-xs font-medium text-[#991B1B] cursor-pointer"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                    Remove Cover
-                  </button>
-                )}
-              </div>
-              {coverError && (
-                <p role="alert" className="text-xs font-medium text-[#991B1B]">
-                  {coverError}
-                </p>
-              )}
-              {details.coverDataUrl && (
-                <div className="mt-2 overflow-hidden rounded-xl border border-[#E7E2DA] max-w-md aspect-[16/9]">
-                  <img
-                    src={details.coverDataUrl}
-                    alt={`${details.title} wedding cover preview`}
-                    className="w-full h-full object-cover"
-                  />
-                </div>
-              )}
-            </>
+          )}
+          {details.coverDataUrl && (
+            <div className="mt-2 overflow-hidden rounded-xl border border-[#E7E2DA] max-w-md aspect-[16/9]">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={details.coverDataUrl}
+                alt={`${details.title} wedding cover preview`}
+                className="w-full h-full object-cover"
+              />
+            </div>
           )}
         </div>
 

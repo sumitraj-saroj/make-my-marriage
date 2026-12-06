@@ -20,7 +20,6 @@ import { useWorkspace } from "@/lib/workspace/store";
 import {
   formatCoupleInitials,
   getImageExtensionFromMime,
-  readImageFileAsDataUrl,
 } from "@/lib/workspace/helpers";
 import { JharokhaMonogram } from "@/components/landing/ArchMotif";
 import type { WeddingPhoto } from "@/types/wedding";
@@ -49,11 +48,21 @@ export default function PhotosPage() {
     activeMember,
     isAuthenticated,
     authenticatedGalleryUrl,
+    photosAllTotal,
+    photosNextCursor,
+    selectPhotoAlbum,
+    loadMorePhotos,
     uploadPhoto,
+    downloadPhoto,
     deletePhoto,
     updateGallerySettings,
   } = useWorkspace();
   const { wedding, events, photos } = state;
+
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [loadingAlbum, setLoadingAlbum] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [deletingPhotoId, setDeletingPhotoId] = useState<string | null>(null);
 
   const [activeTab, setActiveTab] = useState<"GALLERY" | "QR" | "SETTINGS">("GALLERY");
   const [albumFilter, setAlbumFilter] = useState<string>("ALL");
@@ -142,41 +151,47 @@ export default function PhotosPage() {
     e.target.value = "";
     if (!file) return;
     setUploadError(null);
+    setNotice(null);
 
-    const readResult = await readImageFileAsDataUrl(file);
-    if (!readResult.ok) {
-      setUploadError(readResult.error);
-      return;
-    }
-
-    const res = uploadPhoto({
-      title: uploadTitle.trim() || file.name.replace(/\.[^.]+$/, ""),
-      albumEventId: uploadAlbumId || null,
-      uploadedByType: "MEMBER",
-      uploadedByLabel: activeMember.name,
-      file,
-      dataUrl: readResult.dataUrl,
-    });
-    if (!res.ok) {
-      setUploadError(res.error ?? "Unable to upload photo.");
-    } else {
-      setUploadTitle("");
-      setNotice("Photo added to the shared wedding gallery.");
+    setUploadingPhoto(true);
+    try {
+      const res = await uploadPhoto({
+        title: uploadTitle.trim() || file.name.replace(/\.[^.]+$/, ""),
+        albumEventId: uploadAlbumId || null,
+        uploadedByType: "MEMBER",
+        uploadedByLabel: activeMember.name,
+        file,
+      });
+      if (!res.ok) {
+        setUploadError(res.error ?? "Unable to upload photo.");
+      } else {
+        setUploadTitle("");
+        setNotice("Photo added to the shared wedding gallery.");
+      }
+    } finally {
+      setUploadingPhoto(false);
     }
   };
 
-  const handleDownloadPhoto = (photo: WeddingPhoto, albumName: string) => {
+  const handleDownloadPhoto = async (photo: WeddingPhoto, albumName: string) => {
     const slugTitle =
       photo.title
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, "-")
         .replace(/^-+|-+$/g, "") || "wedding-photo";
 
-    if (photo.dataUrl) {
+    const res = await downloadPhoto(photo.id);
+    if (!res.ok) {
+      setUploadError(res.error ?? "Unable to prepare photo download link.");
+      return;
+    }
+
+    if (res.url) {
       const ext = getImageExtensionFromMime(photo.mimeType);
       const a = document.createElement("a");
-      a.href = photo.dataUrl;
+      a.href = res.url;
       a.download = `${slugTitle}.${ext}`;
+      a.rel = "noopener noreferrer";
       a.click();
       return;
     }
@@ -189,6 +204,46 @@ export default function PhotosPage() {
     a.download = `${slugTitle}.svg`;
     a.click();
     URL.revokeObjectURL(url);
+  };
+
+  const handleAlbumFilterChange = async (nextAlbum: string) => {
+    setAlbumFilter(nextAlbum);
+    setUploadError(null);
+    setLoadingAlbum(true);
+    try {
+      const res = await selectPhotoAlbum(nextAlbum);
+      if (!res.ok) {
+        setUploadError(res.error ?? "Unable to filter album photos.");
+      }
+    } finally {
+      setLoadingAlbum(false);
+    }
+  };
+
+  const handleDeletePhoto = async (photoId: string) => {
+    setUploadError(null);
+    setDeletingPhotoId(photoId);
+    try {
+      const res = await deletePhoto(photoId);
+      if (!res.ok) {
+        setUploadError(res.error ?? "Unable to delete photo.");
+      }
+    } finally {
+      setDeletingPhotoId(null);
+    }
+  };
+
+  const handleLoadMore = async () => {
+    setUploadError(null);
+    setLoadingMore(true);
+    try {
+      const res = await loadMorePhotos();
+      if (!res.ok) {
+        setUploadError(res.error ?? "Unable to load more photos.");
+      }
+    } finally {
+      setLoadingMore(false);
+    }
   };
 
   const handleDownloadSvg = () => {
@@ -260,7 +315,7 @@ export default function PhotosPage() {
       <div className="flex flex-wrap items-center gap-2 border-b border-[#E7E2DA] pb-3">
         {(
           [
-            { id: "GALLERY", label: `Gallery (${photos.length})`, icon: Images },
+            { id: "GALLERY", label: `Gallery (${photosAllTotal})`, icon: Images },
             { id: "QR", label: "QR Code & Print Card", icon: QrCode },
             { id: "SETTINGS", label: "Guest Upload Settings", icon: ShieldCheck },
           ] as const
@@ -291,21 +346,23 @@ export default function PhotosPage() {
           {/* Upload Panel */}
           <section className="rounded-2xl border border-[#E7E2DA] bg-white p-5 space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-12 gap-3 md:items-end">
-              <div className="md:col-span-6 min-w-0">
-                <label htmlFor="photo-title" className="block text-xs font-semibold text-[#18181B] mb-1.5">
-                  Caption (optional)
-                </label>
-                <input
-                  id="photo-title"
-                  type="text"
-                  value={uploadTitle}
-                  onChange={(e) => setUploadTitle(e.target.value)}
-                  placeholder="e.g. Haldi ceremony family portrait"
-                  className="w-full h-[44px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3.5 text-sm text-[#18181B] focus-visible:outline-none focus-visible:border-[#7C2D36] focus-visible:ring-[3px] focus-visible:ring-[#7C2D36]/20"
-                />
-              </div>
+              {!isAuthenticated && (
+                <div className="md:col-span-6 min-w-0">
+                  <label htmlFor="photo-title" className="block text-xs font-semibold text-[#18181B] mb-1.5">
+                    Caption (optional)
+                  </label>
+                  <input
+                    id="photo-title"
+                    type="text"
+                    value={uploadTitle}
+                    onChange={(e) => setUploadTitle(e.target.value)}
+                    placeholder="e.g. Haldi ceremony family portrait"
+                    className="w-full h-[44px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3.5 text-sm text-[#18181B] focus-visible:outline-none focus-visible:border-[#7C2D36] focus-visible:ring-[3px] focus-visible:ring-[#7C2D36]/20"
+                  />
+                </div>
+              )}
 
-              <div className="md:col-span-3 min-w-0">
+              <div className={`${isAuthenticated ? "md:col-span-9" : "md:col-span-3"} min-w-0`}>
                 <label htmlFor="photo-album" className="block text-xs font-semibold text-[#18181B] mb-1.5">
                   Album
                 </label>
@@ -328,9 +385,10 @@ export default function PhotosPage() {
 
               <label className="md:col-span-3 h-[44px] inline-flex items-center justify-center gap-2 rounded-full bg-[#7C2D36] hover:bg-[#63222A] px-5 text-sm font-medium text-[#FAF8F5] shadow-sm cursor-pointer shrink-0 whitespace-nowrap">
                 <Upload className="w-4 h-4" />
-                Upload Photo
+                {uploadingPhoto ? "Uploading..." : "Upload Photo"}
                 <input
                   type="file"
+                  disabled={uploadingPhoto}
                   accept="image/jpeg,image/png,image/heic,image/heif,image/webp"
                   onChange={handleFileChange}
                   className="sr-only"
@@ -351,48 +409,57 @@ export default function PhotosPage() {
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => setAlbumFilter("ALL")}
-              className={`rounded-full px-3.5 py-1.5 text-xs font-medium cursor-pointer ${
+              disabled={loadingAlbum}
+              onClick={() => handleAlbumFilterChange("ALL")}
+              className={`rounded-full px-3.5 py-1.5 text-xs font-medium cursor-pointer disabled:opacity-60 ${
                 albumFilter === "ALL"
                   ? "bg-[#7C2D36] text-white"
                   : "bg-white border border-[#E7E2DA] text-[#57534E]"
               }`}
             >
-              All Albums ({photos.length})
+              All Albums ({photosAllTotal})
             </button>
-            {events.map((ev) => {
-              const count = photos.filter((p) => p.albumEventId === ev.id).length;
-              return (
-                <button
-                  key={ev.id}
-                  type="button"
-                  onClick={() => setAlbumFilter(ev.id)}
-                  className={`rounded-full px-3.5 py-1.5 text-xs font-medium cursor-pointer ${
-                    albumFilter === ev.id
-                      ? "bg-[#7C2D36] text-white"
-                      : "bg-white border border-[#E7E2DA] text-[#57534E]"
-                  }`}
-                >
-                  {ev.name} ({count})
-                </button>
-              );
-            })}
+            {events.map((ev) => (
+              <button
+                key={ev.id}
+                type="button"
+                disabled={loadingAlbum}
+                onClick={() => handleAlbumFilterChange(ev.id)}
+                className={`rounded-full px-3.5 py-1.5 text-xs font-medium cursor-pointer disabled:opacity-60 ${
+                  albumFilter === ev.id
+                    ? "bg-[#7C2D36] text-white"
+                    : "bg-white border border-[#E7E2DA] text-[#57534E]"
+                }`}
+              >
+                {ev.name}
+                {!isAuthenticated
+                  ? ` (${photos.filter((p) => p.albumEventId === ev.id).length})`
+                  : ""}
+              </button>
+            ))}
             <button
               type="button"
-              onClick={() => setAlbumFilter("OTHER")}
-              className={`rounded-full px-3.5 py-1.5 text-xs font-medium cursor-pointer ${
+              disabled={loadingAlbum}
+              onClick={() => handleAlbumFilterChange("OTHER")}
+              className={`rounded-full px-3.5 py-1.5 text-xs font-medium cursor-pointer disabled:opacity-60 ${
                 albumFilter === "OTHER"
                   ? "bg-[#7C2D36] text-white"
                   : "bg-white border border-[#E7E2DA] text-[#57534E]"
               }`}
             >
-              Other / Wedding Memories (
-              {photos.filter((p) => p.albumEventId === null).length})
+              Other / Wedding Memories
+              {!isAuthenticated
+                ? ` (${photos.filter((p) => p.albumEventId === null).length})`
+                : ""}
             </button>
           </div>
 
           {/* Photo Grid */}
-          {filteredPhotos.length === 0 ? (
+          {loadingAlbum ? (
+            <div className="rounded-2xl border border-[#E7E2DA] bg-white p-10 text-center text-sm text-[#57534E]">
+              Loading album photos...
+            </div>
+          ) : filteredPhotos.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-[#D8CEC2] bg-white p-10 text-center">
               <Camera className="w-8 h-8 text-[#B8863B] mx-auto mb-3" strokeWidth={1.5} />
               <h2 className="font-serif text-2xl font-medium text-[#18181B]">
@@ -468,9 +535,10 @@ export default function PhotosPage() {
                         </button>
                         <button
                           type="button"
-                          onClick={() => deletePhoto(photo.id)}
+                          disabled={deletingPhotoId === photo.id}
+                          onClick={() => handleDeletePhoto(photo.id)}
                           aria-label={`Delete ${photo.title}`}
-                          className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-xl border border-[#E7E2DA] bg-[#FAF8F5] hover:bg-red-50 text-[#57534E] hover:text-[#991B1B] cursor-pointer"
+                          className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-xl border border-[#E7E2DA] bg-[#FAF8F5] hover:bg-red-50 text-[#57534E] hover:text-[#991B1B] cursor-pointer disabled:opacity-50"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -479,6 +547,19 @@ export default function PhotosPage() {
                   </article>
                 );
               })}
+            </div>
+          )}
+
+          {isAuthenticated && photosNextCursor && (
+            <div className="pt-2 flex justify-center">
+              <button
+                type="button"
+                disabled={loadingMore}
+                onClick={handleLoadMore}
+                className="min-h-[42px] inline-flex items-center justify-center rounded-full border border-[#D8CEC2] bg-white hover:bg-[#F3EFE8] px-6 text-xs font-medium text-[#18181B] cursor-pointer disabled:opacity-50"
+              >
+                {loadingMore ? "Loading..." : "Load More Photos"}
+              </button>
             </div>
           )}
         </div>

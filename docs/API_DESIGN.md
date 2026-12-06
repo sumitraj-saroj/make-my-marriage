@@ -207,9 +207,9 @@ Every API route returns JSON using one deterministic envelope:
 - **Behavior:** If non-null, validates YouTube URL (`watch?v=`, `youtu.be/`, `live/`, `embed/`) and extracts 11-char `videoId`; if `null`, clears both `youtubeUrl` and `videoId`.
 - **Response (`200`):** `{ "ok": true, "data": { "youtubeUrl": "...", "videoId": "..." } }`
 
-### `POST /api/weddings/current/cover/upload-intent` & `POST /api/weddings/current/cover/confirm`
+### `POST /api/weddings/current/cover/upload-intent`, `POST /api/weddings/current/cover/confirm` & `DELETE /api/weddings/current/cover`
 - **Auth:** `ADMIN` | `MANAGER`
-- **Behavior:** Presigned R2 staging `PUT` + 16-byte image magic check + copy to `weddings/{weddingId}/covers/...` for wedding or event cover images (`target: "WEDDING" | "EVENT"`, `eventId?`).
+- **Behavior:** Presigned R2 staging `PUT` + 16-byte image magic check + copy to `weddings/{weddingId}/covers/...` for wedding or event cover images (`target: "WEDDING" | "EVENT"`, `eventId?`). `DELETE` (`?eventId=...` optional) removes the R2 object and clears `coverPhotoKey`.
 
 ### `GET /api/dashboard`
 - **Auth:** `ADMIN` | `MANAGER`

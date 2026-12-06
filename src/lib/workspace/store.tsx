@@ -31,6 +31,7 @@ import {
   isSafeHttpUrl,
   isValidEmail,
   parseYouTubeVideoId,
+  readImageFileAsDataUrl,
   rupeesToPaise,
   slugifyWebsiteSlug,
   sortEventsChronologically,
@@ -38,6 +39,10 @@ import {
   validateImageFile,
   type ParsedGuestCsvRow,
 } from "./helpers";
+import {
+  uploadCoverPhoto,
+  uploadMemberGalleryPhoto,
+} from "@/lib/storage/upload-client";
 
 const STORAGE_KEY = "mmm_workspace_v1";
 const ROLE_STORAGE_KEY = "mmm_active_member_id_v1";
@@ -81,6 +86,10 @@ interface WorkspaceContextValue {
   isAuthenticated: boolean;
   authUser: AuthUserInfo | null;
   authenticatedGalleryUrl: string | null;
+  photosTotal: number;
+  photosAllTotal: number;
+  activePhotoAlbum: string;
+  photosNextCursor: string | null;
   hydrateFromServerAuth: (serverAuth: ServerWorkspaceAuth) => void;
   refreshAuth: () => Promise<void>;
   logout: () => Promise<void>;
@@ -253,16 +262,23 @@ interface WorkspaceContextValue {
   ) => Promise<ActionResult>;
   deleteVendor: (vendorId: string) => Promise<ActionResult>;
 
-  // Photos
+  // Photos & Cover Images
+  selectPhotoAlbum: (albumKey: string) => Promise<ActionResult>;
+  loadMorePhotos: () => Promise<ActionResult>;
   uploadPhoto: (input: {
     title: string;
     albumEventId: string | null;
     uploadedByType: "MEMBER" | "GUEST";
     uploadedByLabel: string;
     file: File;
-    dataUrl: string;
-  }) => ActionResult;
-  deletePhoto: (photoId: string) => void;
+    dataUrl?: string;
+  }) => Promise<ActionResult>;
+  downloadPhoto: (photoId: string) => Promise<ActionResult & { url?: string | null }>;
+  deletePhoto: (photoId: string) => Promise<ActionResult>;
+  uploadWeddingCoverPhoto: (file: File) => Promise<ActionResult>;
+  removeWeddingCoverPhoto: () => Promise<ActionResult>;
+  uploadEventCoverPhoto: (eventId: string, file: File) => Promise<ActionResult>;
+  removeEventCoverPhoto: (eventId: string) => Promise<ActionResult>;
 }
 
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
@@ -365,10 +381,16 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const [authLoading, setAuthLoading] = useState(true);
   const [authUser, setAuthUser] = useState<AuthUserInfo | null>(null);
   const [authenticatedGalleryUrl, setAuthenticatedGalleryUrl] = useState<string | null>(null);
+  const [photosTotal, setPhotosTotal] = useState<number>(0);
+  const [photosAllTotal, setPhotosAllTotal] = useState<number>(0);
+  const [activePhotoAlbum, setActivePhotoAlbum] = useState<string>("ALL");
+  const [photosNextCursor, setPhotosNextCursor] = useState<string | null>(null);
 
   const loadDemoFromStorage = useCallback(() => {
     setStorageKey(STORAGE_KEY);
     setAuthenticatedGalleryUrl(null);
+    setActivePhotoAlbum("ALL");
+    setPhotosNextCursor(null);
     let nextState = createInitialWorkspaceState();
     let nextMemberId = "mem_sumit";
     try {
@@ -388,6 +410,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       // Fallback safely to seeded state
     }
     setState(nextState);
+    setPhotosTotal(nextState.photos.length);
+    setPhotosAllTotal(nextState.photos.length);
     setActiveMemberIdState(nextMemberId);
   }, []);
 
@@ -399,6 +423,9 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         tasks?: WeddingTask[];
         expenses?: WeddingExpense[];
         vendors?: WeddingVendor[];
+        photos?: WeddingPhoto[];
+        photosTotal?: number;
+        photosNextCursor?: string | null;
         members?: WeddingMember[];
         memberInvites?: MemberInvite[];
       }
@@ -412,6 +439,9 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         tasks,
         expenses,
         vendors,
+        photos,
+        photosTotal: incomingPhotosTotal,
+        photosNextCursor: incomingPhotosNextCursor,
         members,
         memberInvites,
       } = params;
@@ -458,27 +488,20 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       if (vendors) {
         resolvedState = { ...resolvedState, vendors };
       }
+      if (photos) {
+        resolvedState = { ...resolvedState, photos };
+      }
       if (members && members.length > 0) {
         resolvedState = { ...resolvedState, members };
       }
       if (memberInvites) {
         resolvedState = { ...resolvedState, memberInvites };
       }
-      try {
-        const cachedRaw = window.localStorage.getItem(weddingStorageKey);
-        if (cachedRaw) {
-          const parsed = JSON.parse(cachedRaw) as WeddingWorkspaceState;
-          if (parsed && parsed.wedding?.id === wedding.id && Array.isArray(parsed.events)) {
-            resolvedState = {
-              ...resolvedState,
-              // Keep locally-staged photos until Phase 2 Cloudflare R2 is wired
-              photos: Array.isArray(parsed.photos) ? parsed.photos : resolvedState.photos,
-            };
-          }
-        }
-      } catch {
-        // Ignore malformed cached state
-      }
+      const nextCount = incomingPhotosTotal ?? resolvedState.photos.length;
+      setActivePhotoAlbum("ALL");
+      setPhotosTotal(nextCount);
+      setPhotosAllTotal(nextCount);
+      setPhotosNextCursor(incomingPhotosNextCursor ?? null);
       setState(resolvedState);
       setActiveMemberIdState(user.id);
       if (events !== undefined) {
@@ -531,6 +554,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
           tasksRes,
           expensesRes,
           vendorsRes,
+          photosRes,
           membersRes,
           invitesRes,
         ] = await Promise.all([
@@ -541,6 +565,9 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
           apiRequest<{ items: WeddingTask[] }>("/api/tasks?limit=100"),
           apiRequest<{ items: WeddingExpense[] }>("/api/expenses?limit=100"),
           apiRequest<{ items: WeddingVendor[] }>("/api/vendors?limit=100"),
+          apiRequest<{ items: WeddingPhoto[]; total: number; nextCursor: string | null }>(
+            "/api/photos?limit=24"
+          ),
           apiRequest<{ items: WeddingMember[] }>("/api/members"),
           membership.role === "ADMIN"
             ? apiRequest<{ items: MemberInvite[] }>("/api/members/invites")
@@ -565,6 +592,9 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
           tasks: tasksRes.ok ? tasksRes.data.items : [],
           expenses: expensesRes.ok ? expensesRes.data.items : [],
           vendors: vendorsRes.ok ? vendorsRes.data.items : [],
+          photos: photosRes.ok ? photosRes.data.items : [],
+          photosTotal: photosRes.ok ? photosRes.data.total : 0,
+          photosNextCursor: photosRes.ok ? photosRes.data.nextCursor : null,
           members: membersRes.ok ? membersRes.data.items : undefined,
           memberInvites: invitesRes.ok ? invitesRes.data.items : [],
         });
@@ -2433,15 +2463,84 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     [authUser]
   );
 
+  const selectPhotoAlbum = useCallback(
+    async (albumKey: string): Promise<ActionResult> => {
+      setActivePhotoAlbum(albumKey);
+      if (!authUser) {
+        return { ok: true };
+      }
+
+      const query = new URLSearchParams({ limit: "24" });
+      if (albumKey === "OTHER") {
+        query.set("albumEventId", "other");
+      } else if (albumKey !== "ALL") {
+        query.set("albumEventId", albumKey);
+      }
+
+      const res = await apiRequest<{
+        items: WeddingPhoto[];
+        total: number;
+        nextCursor: string | null;
+      }>(`/api/photos?${query.toString()}`);
+
+      if (!res.ok) {
+        return { ok: false, error: res.error };
+      }
+
+      setPhotosTotal(res.data.total);
+      if (albumKey === "ALL") {
+        setPhotosAllTotal(res.data.total);
+      }
+      setPhotosNextCursor(res.data.nextCursor);
+      setState((prev) => ({ ...prev, photos: res.data.items }));
+      return { ok: true };
+    },
+    [authUser]
+  );
+
+  const loadMorePhotos = useCallback(async (): Promise<ActionResult> => {
+    if (!authUser) return { ok: true };
+    if (!photosNextCursor) return { ok: true };
+
+    const query = new URLSearchParams({ limit: "24", cursor: photosNextCursor });
+    if (activePhotoAlbum === "OTHER") {
+      query.set("albumEventId", "other");
+    } else if (activePhotoAlbum !== "ALL") {
+      query.set("albumEventId", activePhotoAlbum);
+    }
+
+    const res = await apiRequest<{
+      items: WeddingPhoto[];
+      total: number;
+      nextCursor: string | null;
+    }>(`/api/photos?${query.toString()}`);
+
+    if (!res.ok) {
+      return { ok: false, error: res.error };
+    }
+
+    setPhotosTotal(res.data.total);
+    if (activePhotoAlbum === "ALL") {
+      setPhotosAllTotal(res.data.total);
+    }
+    setPhotosNextCursor(res.data.nextCursor);
+    setState((prev) => {
+      const existingIds = new Set(prev.photos.map((p) => p.id));
+      const incoming = res.data.items.filter((p) => !existingIds.has(p.id));
+      return { ...prev, photos: [...prev.photos, ...incoming] };
+    });
+    return { ok: true };
+  }, [activePhotoAlbum, authUser, photosNextCursor]);
+
   const uploadPhoto = useCallback(
-    (input: {
+    async (input: {
       title: string;
       albumEventId: string | null;
       uploadedByType: "MEMBER" | "GUEST";
       uploadedByLabel: string;
       file: File;
-      dataUrl: string;
-    }): ActionResult => {
+      dataUrl?: string;
+    }): Promise<ActionResult> => {
       if (input.uploadedByType === "GUEST") {
         if (!state.wedding.gallery.isEnabled || !state.wedding.gallery.guestUploadEnabled) {
           return { ok: false, error: "Guest uploads are currently disabled by the couple." };
@@ -2453,28 +2552,192 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         return { ok: false, error: validationError };
       }
 
+      if (authUser) {
+        const uploadRes = await uploadMemberGalleryPhoto({
+          file: input.file,
+          albumEventId: input.albumEventId,
+        });
+        if (!uploadRes.ok) {
+          return { ok: false, error: uploadRes.error };
+        }
+
+        const matchesActiveAlbum =
+          activePhotoAlbum === "ALL" ||
+          (activePhotoAlbum === "OTHER" && uploadRes.photo.albumEventId === null) ||
+          uploadRes.photo.albumEventId === activePhotoAlbum;
+
+        setPhotosAllTotal((prev) => prev + 1);
+        if (matchesActiveAlbum) {
+          setPhotosTotal((prev) => prev + 1);
+          setState((prev) => ({ ...prev, photos: [uploadRes.photo, ...prev.photos] }));
+        }
+        return { ok: true };
+      }
+
+      let resolvedDataUrl = input.dataUrl;
+      if (!resolvedDataUrl) {
+        const readResult = await readImageFileAsDataUrl(input.file);
+        if (!readResult.ok) {
+          return { ok: false, error: readResult.error };
+        }
+        resolvedDataUrl = readResult.dataUrl;
+      }
+
       const photo = createPhotoRecord({
         title: input.title,
         albumEventId: input.albumEventId,
         uploadedByType: input.uploadedByType,
         uploadedByLabel: input.uploadedByLabel,
         file: input.file,
-        dataUrl: input.dataUrl,
+        dataUrl: resolvedDataUrl,
         paletteIndex: state.photos.length,
       });
 
+      setPhotosAllTotal((prev) => prev + 1);
+      setPhotosTotal((prev) => prev + 1);
       setState((prev) => ({ ...prev, photos: [photo, ...prev.photos] }));
       return { ok: true };
     },
-    [state.photos.length, state.wedding.gallery.guestUploadEnabled, state.wedding.gallery.isEnabled]
+    [
+      activePhotoAlbum,
+      authUser,
+      state.photos.length,
+      state.wedding.gallery.guestUploadEnabled,
+      state.wedding.gallery.isEnabled,
+    ]
   );
 
-  const deletePhoto = useCallback((photoId: string) => {
+  const downloadPhoto = useCallback(
+    async (photoId: string): Promise<ActionResult & { url?: string | null }> => {
+      if (authUser) {
+        const res = await apiRequest<{ url: string }>(
+          `/api/photos/${encodeURIComponent(photoId)}/download`
+        );
+        if (!res.ok) {
+          return { ok: false, error: res.error };
+        }
+        return { ok: true, url: res.data.url };
+      }
+
+      const found = state.photos.find((p) => p.id === photoId);
+      return { ok: true, url: found?.dataUrl ?? null };
+    },
+    [authUser, state.photos]
+  );
+
+  const deletePhoto = useCallback(
+    async (photoId: string): Promise<ActionResult> => {
+      if (authUser) {
+        const res = await apiRequest<{ deleted: true }>(
+          `/api/photos/${encodeURIComponent(photoId)}`,
+          { method: "DELETE" }
+        );
+        if (!res.ok) {
+          return { ok: false, error: res.error };
+        }
+      }
+
+      setPhotosAllTotal((prev) => Math.max(0, prev - 1));
+      setPhotosTotal((prev) => Math.max(0, prev - 1));
+      setState((prev) => ({
+        ...prev,
+        photos: prev.photos.filter((p) => p.id !== photoId),
+      }));
+      return { ok: true };
+    },
+    [authUser]
+  );
+
+  const uploadWeddingCoverPhoto = useCallback(
+    async (file: File): Promise<ActionResult> => {
+      if (authUser) {
+        const res = await uploadCoverPhoto({
+          file,
+          targetType: "WEDDING",
+        });
+        if (!res.ok) return { ok: false, error: res.error };
+        setState((prev) => ({
+          ...prev,
+          wedding: { ...prev.wedding, coverDataUrl: res.coverDataUrl },
+        }));
+        return { ok: true };
+      }
+
+      const readRes = await readImageFileAsDataUrl(file);
+      if (!readRes.ok) return { ok: false, error: readRes.error };
+      setState((prev) => ({
+        ...prev,
+        wedding: { ...prev.wedding, coverDataUrl: readRes.dataUrl },
+      }));
+      return { ok: true };
+    },
+    [authUser]
+  );
+
+  const removeWeddingCoverPhoto = useCallback(async (): Promise<ActionResult> => {
+    if (authUser) {
+      const res = await apiRequest<{ removed: true }>("/api/weddings/current/cover", {
+        method: "DELETE",
+      });
+      if (!res.ok) return { ok: false, error: res.error };
+    }
     setState((prev) => ({
       ...prev,
-      photos: prev.photos.filter((p) => p.id !== photoId),
+      wedding: { ...prev.wedding, coverDataUrl: null },
     }));
-  }, []);
+    return { ok: true };
+  }, [authUser]);
+
+  const uploadEventCoverPhoto = useCallback(
+    async (eventId: string, file: File): Promise<ActionResult> => {
+      if (authUser) {
+        const res = await uploadCoverPhoto({
+          file,
+          targetType: "EVENT",
+          eventId,
+        });
+        if (!res.ok) return { ok: false, error: res.error };
+        setState((prev) => ({
+          ...prev,
+          events: prev.events.map((ev) =>
+            ev.id === eventId ? { ...ev, coverDataUrl: res.coverDataUrl } : ev
+          ),
+        }));
+        return { ok: true };
+      }
+
+      const readRes = await readImageFileAsDataUrl(file);
+      if (!readRes.ok) return { ok: false, error: readRes.error };
+      setState((prev) => ({
+        ...prev,
+        events: prev.events.map((ev) =>
+          ev.id === eventId ? { ...ev, coverDataUrl: readRes.dataUrl } : ev
+        ),
+      }));
+      return { ok: true };
+    },
+    [authUser]
+  );
+
+  const removeEventCoverPhoto = useCallback(
+    async (eventId: string): Promise<ActionResult> => {
+      if (authUser) {
+        const res = await apiRequest<{ removed: true }>(
+          `/api/weddings/current/cover?eventId=${encodeURIComponent(eventId)}`,
+          { method: "DELETE" }
+        );
+        if (!res.ok) return { ok: false, error: res.error };
+      }
+      setState((prev) => ({
+        ...prev,
+        events: prev.events.map((ev) =>
+          ev.id === eventId ? { ...ev, coverDataUrl: null } : ev
+        ),
+      }));
+      return { ok: true };
+    },
+    [authUser]
+  );
 
   const value = useMemo<WorkspaceContextValue>(
     () => ({
@@ -2485,6 +2748,10 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       isAuthenticated: Boolean(authUser),
       authUser,
       authenticatedGalleryUrl,
+      photosTotal,
+      photosAllTotal,
+      activePhotoAlbum,
+      photosNextCursor,
       hydrateFromServerAuth,
       refreshAuth,
       logout,
@@ -2527,8 +2794,15 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       addVendorFromDiscovery,
       updateVendor,
       deleteVendor,
+      selectPhotoAlbum,
+      loadMorePhotos,
       uploadPhoto,
+      downloadPhoto,
       deletePhoto,
+      uploadWeddingCoverPhoto,
+      removeWeddingCoverPhoto,
+      uploadEventCoverPhoto,
+      removeEventCoverPhoto,
     }),
     [
       state,
@@ -2537,6 +2811,10 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       authLoading,
       authUser,
       authenticatedGalleryUrl,
+      photosTotal,
+      photosAllTotal,
+      activePhotoAlbum,
+      photosNextCursor,
       hydrateFromServerAuth,
       refreshAuth,
       logout,
@@ -2579,8 +2857,15 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       addVendorFromDiscovery,
       updateVendor,
       deleteVendor,
+      selectPhotoAlbum,
+      loadMorePhotos,
       uploadPhoto,
+      downloadPhoto,
       deletePhoto,
+      uploadWeddingCoverPhoto,
+      removeWeddingCoverPhoto,
+      uploadEventCoverPhoto,
+      removeEventCoverPhoto,
     ]
   );
 

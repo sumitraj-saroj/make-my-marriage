@@ -27,8 +27,8 @@ import {
 } from "@/lib/workspace/helpers";
 
 export default function DashboardPage() {
-  const { state, updateTask } = useWorkspace();
-  const { wedding, events, tasks, guests, expenses, vendors, photos } = state;
+  const { state, photosAllTotal, updateTask } = useWorkspace();
+  const { wedding, events, tasks, guests, expenses, vendors } = state;
   const [taskError, setTaskError] = useState<string | null>(null);
 
   const countdown = getWeddingCountdown(wedding.weddingDate, wedding.timeZone);
@@ -187,7 +187,7 @@ export default function DashboardPage() {
             <span>Private Gallery</span>
             <Images className="w-4 h-4 text-[#B8863B]" strokeWidth={1.6} />
           </div>
-          <div className="mt-2 text-3xl font-semibold text-[#18181B] tabular-nums">{photos.length}</div>
+          <div className="mt-2 text-3xl font-semibold text-[#18181B] tabular-nums">{photosAllTotal}</div>
           <div className="mt-1 text-xs text-[#57534E]">
             Guest uploads {wedding.gallery.guestUploadEnabled ? "enabled" : "paused"}
           </div>

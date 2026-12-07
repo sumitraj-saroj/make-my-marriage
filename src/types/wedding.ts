@@ -129,6 +129,12 @@ export interface WeddingTask {
   version?: number;
 }
 
+export interface WeddingGuestInvitedEventSummary {
+  id: string;
+  name: string;
+  startsAt: string;
+}
+
 export interface WeddingGuest {
   id: string;
   name: string;
@@ -136,7 +142,8 @@ export interface WeddingGuest {
   phone: string | null;
   maxGuests: number;
   invitedEventIds: string[];
-  inviteToken: string;
+  invitedEvents?: WeddingGuestInvitedEventSummary[];
+  inviteToken?: string;
   invitation: {
     sentAt: string | null;
     lastSentAt: string | null;

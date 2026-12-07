@@ -184,7 +184,7 @@ export function PublicGuestInviteView({
 
         {/* Events Visible Only to This Guest */}
         <section aria-labelledby="guest-events-heading" className="space-y-3">
-          <h2 id="guest-events-heading" className="font-serif text-2xl font-medium text-[#18181B]">
+          <h2 id="guest-events-heading" className="font-serif text-2xl font-medium text-[#18181B] tabular-nums">
             Your Invited Celebrations ({invitedEvents.length})
           </h2>
 
@@ -252,7 +252,7 @@ export function PublicGuestInviteView({
           {effectiveRsvp.status !== "PENDING" && (
             <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 flex items-center gap-2.5 text-xs font-medium text-[#166534]">
               <CheckCircle2 className="w-4 h-4 shrink-0" />
-              <span>
+              <span className="tabular-nums">
                 Current response:{" "}
                 {effectiveRsvp.status === "ATTENDING"
                   ? `Attending with ${effectiveRsvp.attendingCount} guest(s)`
@@ -294,7 +294,7 @@ export function PublicGuestInviteView({
 
             {choice === "ATTENDING" && (
               <div>
-                <label htmlFor="rsvp-count" className="block text-xs font-semibold text-[#18181B] mb-1.5">
+                <label htmlFor="rsvp-count" className="block text-xs font-semibold text-[#18181B] mb-1.5 tabular-nums">
                   Number of guests attending (1 to {maxGuests})
                 </label>
                 <div className="flex items-center gap-3">

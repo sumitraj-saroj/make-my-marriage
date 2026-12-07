@@ -2,7 +2,7 @@
 
 ## Project Scope & Current State
 
-Make My Marriage currently runs as a client-side interactive workspace backed by browser `localStorage` and seeded demo data (`Sumit & Princi`). Server-side authentication, MongoDB persistence, private Cloudflare R2 storage, and transactional email delivery are planned for Phase 1+ (see [`docs/SYSTEM_DESIGN.md`](docs/SYSTEM_DESIGN.md)).
+Make My Marriage runs on Next.js App Router with MongoDB Atlas persistence, `scrypt` password hashing, HTTP-only sessions, Resend transactional/queued emails, and Cloudflare R2 private-bucket photo storage (with an interactive `localStorage` demo fallback for unauthenticated previews). See [`docs/SYSTEM_DESIGN.md`](docs/SYSTEM_DESIGN.md) and [`docs/PROJECT_STATUS.md`](docs/PROJECT_STATUS.md) for architecture and security controls.
 
 ## Supported Versions
 

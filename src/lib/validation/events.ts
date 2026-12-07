@@ -1,41 +1,13 @@
 import { z } from "zod";
 import { EVENT_TYPES } from "@/models/Event";
+import { optionalHttpUrlSchema, optionalTrimmedText } from "./common";
 
 function isIsoDateTimeString(value: string): boolean {
   const ms = Date.parse(value);
   return !Number.isNaN(ms);
 }
 
-function isValidHttpUrl(value: string): boolean {
-  try {
-    const parsed = new URL(value);
-    return parsed.protocol === "http:" || parsed.protocol === "https:";
-  } catch {
-    return false;
-  }
-}
-
-const optionalTrimmedText = (max: number, fieldLabel: string) =>
-  z.preprocess(
-    (val) => (typeof val === "string" && val.trim() === "" ? null : val),
-    z
-      .string()
-      .trim()
-      .max(max, `${fieldLabel} must be ${max} characters or fewer.`)
-      .nullable()
-      .optional()
-  );
-
-const optionalHttpUrl = z.preprocess(
-  (val) => (typeof val === "string" && val.trim() === "" ? null : val),
-  z
-    .string()
-    .trim()
-    .max(1000, "Map URL must be 1000 characters or fewer.")
-    .refine(isValidHttpUrl, "Map URL must start with http:// or https://.")
-    .nullable()
-    .optional()
-);
+const optionalMapUrl = optionalHttpUrlSchema("Map URL", 1000);
 
 export const createEventSchema = z
   .object({
@@ -58,7 +30,7 @@ export const createEventSchema = z
       .default(null),
     venueName: optionalTrimmedText(150, "Venue name"),
     address: optionalTrimmedText(400, "Address"),
-    mapUrl: optionalHttpUrl,
+    mapUrl: optionalMapUrl,
     description: optionalTrimmedText(1000, "Description"),
     dressCode: optionalTrimmedText(150, "Dress code"),
   })
@@ -95,7 +67,7 @@ export const updateEventSchema = z
       .optional(),
     venueName: optionalTrimmedText(150, "Venue name"),
     address: optionalTrimmedText(400, "Address"),
-    mapUrl: optionalHttpUrl,
+    mapUrl: optionalMapUrl,
     description: optionalTrimmedText(1000, "Description"),
     dressCode: optionalTrimmedText(150, "Dress code"),
   })

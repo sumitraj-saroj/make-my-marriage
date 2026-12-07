@@ -82,6 +82,17 @@ export default function VendorsPage() {
     [state.vendors]
   );
 
+  const addedVendorFingerprints = useMemo(
+    () =>
+      new Set(
+        state.vendors.map(
+          (v) =>
+            `${v.name.trim().toLowerCase()}|${(v.address ?? "").trim().toLowerCase()}`
+        )
+      ),
+    [state.vendors]
+  );
+
   const totalAgreedPaise = useMemo(
     () => state.vendors.reduce((sum, v) => sum + (v.agreedCostPaise ?? 0), 0),
     [state.vendors]
@@ -239,7 +250,7 @@ export default function VendorsPage() {
             <button
               type="button"
               onClick={() => setActiveTab("MY_VENDORS")}
-              className={`min-h-[40px] inline-flex items-center gap-2 rounded-full px-4 text-xs font-medium transition-colors cursor-pointer ${
+              className={`min-h-[40px] inline-flex items-center gap-2 rounded-full px-4 text-xs font-medium tabular-nums transition-colors cursor-pointer ${
                 activeTab === "MY_VENDORS"
                   ? "bg-[#7C2D36] text-[#FAF8F5]"
                   : "bg-[#FAF8F5] text-[#57534E] hover:bg-[#F3EFE8]"
@@ -251,7 +262,7 @@ export default function VendorsPage() {
             <button
               type="button"
               onClick={() => setActiveTab("DISCOVER")}
-              className={`min-h-[40px] inline-flex items-center gap-2 rounded-full px-4 text-xs font-medium transition-colors cursor-pointer ${
+              className={`min-h-[40px] inline-flex items-center gap-2 rounded-full px-4 text-xs font-medium tabular-nums transition-colors cursor-pointer ${
                 activeTab === "DISCOVER"
                   ? "bg-[#7C2D36] text-[#FAF8F5]"
                   : "bg-[#FAF8F5] text-[#57534E] hover:bg-[#F3EFE8]"
@@ -454,7 +465,10 @@ export default function VendorsPage() {
         /* Discover Nearby Tab */
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           {filteredDiscover.map((dv) => {
-            const alreadyAdded = addedPlaceIds.has(dv.externalPlaceId);
+            const fingerprint = `${dv.name.trim().toLowerCase()}|${dv.address.trim().toLowerCase()}`;
+            const alreadyAdded =
+              addedPlaceIds.has(dv.externalPlaceId) ||
+              addedVendorFingerprints.has(fingerprint);
             return (
               <article
                 key={dv.externalPlaceId}

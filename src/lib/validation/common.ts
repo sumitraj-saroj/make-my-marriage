@@ -1,6 +1,11 @@
 import { z } from "zod";
 import { isSafeHttpUrl } from "@/lib/workspace/helpers";
-import { objectIdStringSchema } from "./guests";
+
+const objectIdRegex = /^[a-fA-F0-9]{24}$/;
+export const objectIdStringSchema = z
+  .string()
+  .trim()
+  .regex(objectIdRegex, "Invalid identifier format.");
 
 /**
  * Normalize blank or whitespace-only string inputs to null before Zod validation.

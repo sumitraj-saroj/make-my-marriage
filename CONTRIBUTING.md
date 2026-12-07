@@ -17,11 +17,11 @@ npm install
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000). Use `/login` (`sumit@example.com` / `demo1234`) or visit `/dashboard` directly.
+Open [http://localhost:3000](http://localhost:3000). Copy `.env.example` to `.env.local` for MongoDB/Resend/R2 persistence, or explore the seeded demo directly via `/login` (`sumit@example.com` / `demo1234`) and `/dashboard`.
 
 ## Code & UI Guidelines
 
-- **Keep domain logic centralized:** Place workspace state mutations, role checks, and cascade rules in `src/lib/workspace/store.tsx` rather than duplicating logic inside page components.
+- **Keep domain logic centralized:** Place server-side invariants, transactions, and multi-tenant scoping in `src/modules/*` (with Zod schemas in `src/lib/validation/*`) and keep client API/demo orchestration inside `src/lib/workspace/store.tsx` rather than duplicating logic inside page components.
 - **Respect V1 invariants:**
   - Only `ADMIN` and `MANAGER` member roles exist; never allow deleting or demoting the last `ADMIN`.
   - Keep guest RSVPs zero-login and ceremony-isolated (`1 <= attendingCount <= maxGuests`).

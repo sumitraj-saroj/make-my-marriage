@@ -534,7 +534,7 @@ export default function SettingsPage() {
                         </span>
                       )}
                     </div>
-                    <p className="text-xs text-[#57534E]">
+                    <p className="text-xs text-[#57534E] tabular-nums">
                       {m.email} · Joined {formatEventDateLabel(m.joinedAt)}
                     </p>
                   </div>
@@ -555,7 +555,7 @@ export default function SettingsPage() {
                             : { type: "error", text: res.error ?? "Cannot update role." }
                         );
                       }}
-                      className="h-[38px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] px-3 text-xs text-[#18181B] leading-[36px] whitespace-nowrap overflow-hidden text-ellipsis disabled:opacity-60"
+                      className="h-[38px] rounded-xl border border-[#D8CEC2] bg-[#FAF8F5] pl-3 pr-2 text-xs text-[#18181B] leading-[36px] whitespace-nowrap overflow-hidden text-ellipsis disabled:opacity-60"
                     >
                       <option value="ADMIN">Admin</option>
                       <option value="MANAGER">Manager</option>
@@ -578,7 +578,7 @@ export default function SettingsPage() {
             {/* Pending Invites */}
             {pendingInvites.length > 0 && (
               <div className="pt-2 space-y-2">
-                <p className="text-xs font-semibold uppercase tracking-wider text-[#57534E]">
+                <p className="text-xs font-semibold uppercase tracking-wider text-[#57534E] tabular-nums">
                   Pending Member Invitations ({pendingInvites.length})
                 </p>
                 {pendingInvites.map((inv) => (
@@ -588,7 +588,7 @@ export default function SettingsPage() {
                   >
                     <div>
                       <span className="font-medium text-[#18181B]">{inv.email}</span>
-                      <span className="text-[#57534E]">
+                      <span className="text-[#57534E] tabular-nums">
                         {" "}
                         · Invited as {inv.role === "ADMIN" ? "Admin" : "Manager"} on{" "}
                         {formatEventDateLabel(inv.sentAt)}

@@ -5,6 +5,7 @@ import { Calendar, Clock, Globe, Lock, MapPin, Sparkles } from "lucide-react";
 import { JharokhaHeaderArch } from "@/components/landing/ArchMotif";
 import { getWeddingCountdown } from "@/lib/format/countdown";
 import { slugifyWebsiteSlug } from "@/lib/workspace/helpers";
+import { WEBSITE_THEME_MAP } from "@/lib/workspace/labels";
 import type { EventType, WebsiteThemeId } from "@/types/wedding";
 
 export interface OnboardingCeremonyItem {
@@ -34,58 +35,6 @@ export interface WeddingOnboardingDraft {
 interface WeddingPreviewCardProps {
   draft: WeddingOnboardingDraft;
 }
-
-interface ThemeVisualTokens {
-  label: string;
-  canvasBg: string;
-  cardBg: string;
-  borderColor: string;
-  headingColor: string;
-  subtextColor: string;
-  accentColor: string;
-  pillBg: string;
-  pillText: string;
-  archColor: string;
-}
-
-const THEME_TOKENS: Record<WebsiteThemeId, ThemeVisualTokens> = {
-  classic_indian: {
-    label: "Classic Indian",
-    canvasBg: "#FAF6EE",
-    cardBg: "#FFFFFF",
-    borderColor: "#DFD3BF",
-    headingColor: "#4A1920",
-    subtextColor: "#63534A",
-    accentColor: "#B8863B",
-    pillBg: "#7C2D36",
-    pillText: "#FAF8F5",
-    archColor: "#B8863B",
-  },
-  minimal_elegant: {
-    label: "Minimal Elegant",
-    canvasBg: "#FFFFFF",
-    cardBg: "#FAFAFA",
-    borderColor: "#E4E4E7",
-    headingColor: "#18181B",
-    subtextColor: "#52525B",
-    accentColor: "#18181B",
-    pillBg: "#18181B",
-    pillText: "#FFFFFF",
-    archColor: "#A1A1AA",
-  },
-  modern_celebration: {
-    label: "Modern Celebration",
-    canvasBg: "#F3EFE8",
-    cardBg: "#FFFFFF",
-    borderColor: "#D8CEC2",
-    headingColor: "#4A1920",
-    subtextColor: "#57534E",
-    accentColor: "#C89B3C",
-    pillBg: "#4A1920",
-    pillText: "#FAF8F5",
-    archColor: "#C89B3C",
-  },
-};
 
 export function addDaysToIsoDate(isoDate: string, offsetDays: number): string {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return "";
@@ -130,7 +79,7 @@ export function WeddingPreviewCard({ draft }: WeddingPreviewCardProps) {
     ceremonies,
   } = draft;
 
-  const theme = THEME_TOKENS[themeId];
+  const theme = WEBSITE_THEME_MAP[themeId];
   const displayBride = brideName.trim() || "Princi";
   const displayGroom = groomName.trim() || "Sumit";
   const displayTitle = title.trim() || `${displayGroom} & ${displayBride}`;
@@ -301,7 +250,7 @@ export function WeddingPreviewCard({ draft }: WeddingPreviewCardProps) {
       </div>
 
       <div className="px-4 sm:px-5 py-3 border-t border-[#E7E2DA] bg-[#FAF8F5] flex items-center justify-between text-[11px] text-[#57534E]">
-        <span>Theme: {theme.label}</span>
+        <span>Theme: {theme.name}</span>
         <span>Zero-login guest portal included</span>
       </div>
     </div>

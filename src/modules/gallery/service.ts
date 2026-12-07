@@ -881,6 +881,13 @@ export async function confirmPublicGalleryUpload(params: {
   photoId: string;
 }): Promise<{ photo: GalleryPhotoDto }> {
   const wedding = await resolvePublicGalleryWedding(params.token);
+  if (!wedding.gallery.guestUploadEnabled) {
+    throw new ApiError(
+      403,
+      "FORBIDDEN",
+      "Guest photo uploads are currently closed by the couple."
+    );
+  }
   return confirmPhotoUpload({
     weddingId: wedding._id.toString(),
     photoId: params.photoId,

@@ -630,7 +630,7 @@ export default function GuestsPage() {
           </div>
         ) : (
           filteredGuests.map((guest) => {
-            const inviteUrl = `${origin}/invite/${guest.inviteToken}`;
+            const inviteUrl = `${origin}/invite/${guest.inviteToken ?? ""}`;
             const whatsappUrl = buildWhatsAppShareUrl(
               guest.name,
               state.wedding.title,
@@ -809,7 +809,7 @@ export default function GuestsPage() {
                       </button>
                     ) : (
                       <Link
-                        href={`/invite/${guest.inviteToken}`}
+                        href={`/invite/${guest.inviteToken ?? ""}`}
                         target="_blank"
                         className="min-h-[38px] inline-flex items-center gap-1 rounded-full border border-[#E7E2DA] bg-white hover:bg-[#FAF8F5] px-3 text-xs font-medium text-[#7C2D36]"
                       >

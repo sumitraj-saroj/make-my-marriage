@@ -2,11 +2,11 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import type mongoose from "mongoose";
 import { connectToDatabase } from "@/lib/db/mongoose";
-import { signR2KeyOrNull } from "@/lib/storage/r2";
 import { Membership } from "@/models/Membership";
 import { Session } from "@/models/Session";
 import { User } from "@/models/User";
 import { Wedding } from "@/models/Wedding";
+import { serializeWeddingDtoWithSignedCover } from "@/modules/wedding/service";
 import type { MemberRole } from "@/types/wedding";
 import { generateOpaqueToken, sha256Hex } from "./tokens";
 
@@ -160,38 +160,7 @@ export async function getCurrentAuthContext(): Promise<AuthContext | null> {
       .lean();
 
     if (wedding) {
-      const coverDataUrl = await signR2KeyOrNull(wedding.coverPhotoKey);
-      weddingSummary = {
-        id: wedding._id.toString(),
-        brideName: wedding.brideName,
-        groomName: wedding.groomName,
-        title: wedding.title,
-        description: wedding.description ?? "",
-        weddingDate: wedding.weddingDate,
-        timeZone: wedding.timeZone,
-        coverDataUrl,
-        location: {
-          formattedAddress: wedding.location.formattedAddress,
-          city: wedding.location.city ?? "",
-          state: wedding.location.state ?? "",
-          country: wedding.location.country ?? "India",
-        },
-        website: {
-          slug: wedding.website.slug,
-          theme: wedding.website.theme,
-          isPublished: wedding.website.isPublished,
-          welcomeMessage: wedding.website.welcomeMessage ?? "",
-          showGallery: wedding.website.showGallery,
-        },
-        gallery: {
-          isEnabled: wedding.gallery.isEnabled,
-          guestUploadEnabled: wedding.gallery.guestUploadEnabled,
-        },
-        livestream: {
-          youtubeUrl: wedding.livestream?.youtubeUrl ?? null,
-          videoId: wedding.livestream?.videoId ?? null,
-        },
-      };
+      weddingSummary = await serializeWeddingDtoWithSignedCover(wedding);
     }
   }
 

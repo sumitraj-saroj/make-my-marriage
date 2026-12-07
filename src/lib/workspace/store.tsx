@@ -1771,7 +1771,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
 
       const origin =
         typeof window !== "undefined" ? window.location.origin : "http://localhost:3000";
-      const invitationUrl = `${origin}/invite/${target.inviteToken}`;
+      const invitationUrl = `${origin}/invite/${target.inviteToken ?? ""}`;
       const whatsappShareUrl = buildWhatsAppShareUrl(
         target.name,
         state.wedding.title,
@@ -2310,7 +2310,16 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
 
   const addVendorFromDiscovery = useCallback(
     async (discovered: DiscoveredVendor): Promise<ActionResult> => {
-      if (state.vendors.some((v) => v.externalPlaceId === discovered.externalPlaceId)) {
+      const normalizedName = discovered.name.trim().toLowerCase();
+      const normalizedAddress = discovered.address.trim().toLowerCase();
+      if (
+        state.vendors.some(
+          (v) =>
+            v.externalPlaceId === discovered.externalPlaceId ||
+            (v.name.trim().toLowerCase() === normalizedName &&
+              (v.address ?? "").trim().toLowerCase() === normalizedAddress)
+        )
+      ) {
         return { ok: false, error: "This vendor is already saved in My Vendors." };
       }
 
@@ -2326,8 +2335,6 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
             agreedCostPaise: null,
             eventIds: [],
             notes: `Saved from Vendor Discovery (${discovered.rating} rating).`,
-            source: "GOOGLE_PLACES",
-            externalPlaceId: discovered.externalPlaceId,
           }),
         });
         if (!res.ok) return { ok: false, error: res.error };

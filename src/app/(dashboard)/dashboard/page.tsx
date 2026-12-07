@@ -54,7 +54,7 @@ export default function DashboardPage() {
   return (
     <div className="space-y-8">
       <section className="rounded-2xl border border-[#E7E2DA] bg-white p-6 md:p-8 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
-        <div>
+        <div className="min-w-0 max-w-xl">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-[#B8863B]/45 bg-[#FAF8F5] text-xs font-semibold text-[#7C2D36] tabular-nums">
             <Clock className="w-3.5 h-3.5 text-[#B8863B]" strokeWidth={1.6} />
             <span suppressHydrationWarning>{countdown.label}</span>
@@ -74,31 +74,31 @@ export default function DashboardPage() {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           <Link
             href="/events"
-            className="inline-flex items-center gap-1.5 rounded-full border border-[#D8CEC2] bg-[#FAF8F5] hover:bg-[#F3EFE8] px-4 py-2.5 text-xs font-medium text-[#18181B] transition-colors"
+            className="inline-flex items-center gap-1.5 rounded-full border border-[#D8CEC2] bg-[#FAF8F5] hover:bg-[#F3EFE8] px-4 py-2.5 text-xs font-medium text-[#18181B] transition-colors shrink-0 whitespace-nowrap"
           >
             <CalendarDays className="w-3.5 h-3.5 text-[#7C2D36]" />
             Add Event
           </Link>
           <Link
             href="/guests"
-            className="inline-flex items-center gap-1.5 rounded-full border border-[#D8CEC2] bg-[#FAF8F5] hover:bg-[#F3EFE8] px-4 py-2.5 text-xs font-medium text-[#18181B] transition-colors"
+            className="inline-flex items-center gap-1.5 rounded-full border border-[#D8CEC2] bg-[#FAF8F5] hover:bg-[#F3EFE8] px-4 py-2.5 text-xs font-medium text-[#18181B] transition-colors shrink-0 whitespace-nowrap"
           >
             <UserPlus className="w-3.5 h-3.5 text-[#7C2D36]" />
             Add Guest
           </Link>
           <Link
             href="/expenses"
-            className="inline-flex items-center gap-1.5 rounded-full border border-[#D8CEC2] bg-[#FAF8F5] hover:bg-[#F3EFE8] px-4 py-2.5 text-xs font-medium text-[#18181B] transition-colors"
+            className="inline-flex items-center gap-1.5 rounded-full border border-[#D8CEC2] bg-[#FAF8F5] hover:bg-[#F3EFE8] px-4 py-2.5 text-xs font-medium text-[#18181B] transition-colors shrink-0 whitespace-nowrap"
           >
             <IndianRupee className="w-3.5 h-3.5 text-[#7C2D36]" />
             Log Expense
           </Link>
           <Link
             href="/photos"
-            className="inline-flex items-center gap-1.5 rounded-full border border-[#65222A] bg-burgundy hover:bg-[#6B252D] px-4 py-2.5 text-xs font-medium text-[#FAF8F5] transition-colors"
+            className="inline-flex items-center gap-1.5 rounded-full border border-[#65222A] bg-burgundy hover:bg-[#6B252D] px-4 py-2.5 text-xs font-medium text-[#FAF8F5] transition-colors shrink-0 whitespace-nowrap"
           >
             <QrCode className="w-3.5 h-3.5" />
             Share QR Gallery

@@ -1,59 +1,47 @@
 import { z } from "zod";
 import { isValidEmail } from "@/lib/workspace/helpers";
+import { blankToNull, objectIdStringSchema, optionalTrimmedText } from "./common";
 
-const objectIdRegex = /^[a-fA-F0-9]{24}$/;
-export const objectIdStringSchema = z
-  .string()
-  .trim()
-  .regex(objectIdRegex, "Invalid identifier format.");
+export { objectIdStringSchema };
 
-const optionalGuestEmail = z
-  .string()
-  .trim()
-  .max(254, "Email must be 254 characters or fewer.")
-  .refine((val) => val === "" || isValidEmail(val), {
-    message: "Please enter a valid email address or leave email blank.",
-  })
-  .nullable()
-  .optional()
-  .transform((val) => (val && val.trim() ? val.trim() : null));
-
-const optionalGuestPhone = z
-  .string()
-  .trim()
-  .max(40, "Phone number must be 40 characters or fewer.")
-  .nullable()
-  .optional()
-  .transform((val) => (val && val.trim() ? val.trim() : null));
-
-const optionalGuestNotes = z
-  .string()
-  .trim()
-  .max(500, "Notes must be 500 characters or fewer.")
-  .nullable()
-  .optional()
-  .transform((val) => (val && val.trim() ? val.trim() : null));
-
-export const createGuestSchema = z.object({
-  name: z
+const optionalGuestEmail = z.preprocess(
+  blankToNull,
+  z
     .string()
     .trim()
-    .min(1, "Please enter the guest or family name.")
-    .max(120, "Guest name must be 120 characters or fewer."),
-  email: optionalGuestEmail,
-  phone: optionalGuestPhone,
-  maxGuests: z
-    .number()
-    .int("Maximum guests must be a whole number.")
-    .min(1, "Maximum guests must be at least 1.")
-    .max(10000, "Maximum guests must be 10,000 or fewer.")
-    .default(1),
-  invitedEventIds: z
-    .array(objectIdStringSchema)
-    .max(100, "Cannot invite to more than 100 events.")
-    .default([]),
-  notes: optionalGuestNotes,
-});
+    .max(254, "Email must be 254 characters or fewer.")
+    .refine(isValidEmail, {
+      message: "Please enter a valid email address or leave email blank.",
+    })
+    .nullable()
+    .optional()
+);
+
+const optionalGuestPhone = optionalTrimmedText(40, "Phone number");
+const optionalGuestNotes = optionalTrimmedText(500, "Notes");
+
+export const createGuestSchema = z
+  .object({
+    name: z
+      .string()
+      .trim()
+      .min(1, "Please enter the guest or family name.")
+      .max(120, "Guest name must be 120 characters or fewer."),
+    email: optionalGuestEmail.default(null),
+    phone: optionalGuestPhone.default(null),
+    maxGuests: z
+      .number()
+      .int("Maximum guests must be a whole number.")
+      .min(1, "Maximum guests must be at least 1.")
+      .max(10000, "Maximum guests must be 10,000 or fewer.")
+      .default(1),
+    invitedEventIds: z
+      .array(objectIdStringSchema)
+      .max(100, "Cannot invite to more than 100 events.")
+      .default([]),
+    notes: optionalGuestNotes.default(null),
+  })
+  .strict();
 
 export const updateGuestSchema = z
   .object({
@@ -78,6 +66,7 @@ export const updateGuestSchema = z
     notes: optionalGuestNotes,
     version: z.number().int().min(0).optional(),
   })
+  .strict()
   .refine(
     (data) =>
       Object.keys(data).some((k) => k !== "version" && data[k as keyof typeof data] !== undefined),

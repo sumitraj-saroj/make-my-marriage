@@ -298,7 +298,7 @@ export function PublicGuestGalleryView({ token, initialPayload }: Props) {
                 Share your favourite wedding moments
               </h1>
               <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-[#57534E]">
-                <span className="inline-flex items-center gap-1.5">
+                <span className="inline-flex items-center gap-1.5 tabular-nums">
                   <Calendar className="w-3.5 h-3.5 text-[#7C2D36]" />
                   {formatEventDateLabel(weddingInfo.weddingDate, weddingInfo.timeZone)}
                 </span>

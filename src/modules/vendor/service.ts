@@ -1,9 +1,9 @@
 import mongoose from "mongoose";
 import { buildPaginationMeta } from "@/lib/api/pagination";
 import { ApiError, normalizeEmail, parseObjectIdParam } from "@/lib/api/response";
+import { escapeRegex, validateWeddingEventIds } from "@/lib/db/helpers";
 import { connectToDatabase } from "@/lib/db/mongoose";
 import type { CreateVendorInput, UpdateVendorInput } from "@/lib/validation/vendors";
-import { Event } from "@/models/Event";
 import { Expense } from "@/models/Expense";
 import { Vendor, type VendorDoc } from "@/models/Vendor";
 import type { VendorCategory, WeddingVendor } from "@/types/wedding";
@@ -32,35 +32,6 @@ export function serializeVendorDto(doc: VendorDoc): WeddingVendor {
     source: doc.source as "MANUAL" | "GOOGLE_PLACES",
     externalPlaceId: doc.externalPlaceId ?? null,
   };
-}
-
-function escapeRegex(literal: string): string {
-  return literal.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-async function validateVendorEventIds(
-  weddingId: string,
-  eventIds: string[]
-): Promise<mongoose.Types.ObjectId[]> {
-  if (eventIds.length === 0) return [];
-  const uniqueIds = Array.from(new Set(eventIds));
-  const objectIds = uniqueIds.map((id) => parseObjectIdParam(id, "eventId"));
-  const wId = new mongoose.Types.ObjectId(weddingId);
-
-  const count = await Event.countDocuments({
-    _id: { $in: objectIds },
-    weddingId: wId,
-  });
-
-  if (count !== objectIds.length) {
-    throw new ApiError(
-      400,
-      "VALIDATION_ERROR",
-      "One or more selected ceremonies do not belong to this wedding."
-    );
-  }
-
-  return objectIds;
 }
 
 export async function listWeddingVendors(
@@ -110,51 +81,25 @@ export async function listWeddingVendors(
 export async function createWeddingVendor(weddingId: string, input: CreateVendorInput) {
   await connectToDatabase();
   const wId = new mongoose.Types.ObjectId(weddingId);
-  const eventObjectIds = await validateVendorEventIds(weddingId, input.eventIds ?? []);
+  const eventObjectIds = await validateWeddingEventIds(weddingId, input.eventIds ?? []);
 
-  if (input.externalPlaceId) {
-    const existingPlace = await Vendor.exists({
-      weddingId: wId,
-      externalPlaceId: input.externalPlaceId,
-    });
-    if (existingPlace) {
-      throw new ApiError(
-        409,
-        "CONFLICT",
-        "This vendor is already saved in My Vendors."
-      );
-    }
-  }
+  const doc = await Vendor.create({
+    weddingId: wId,
+    name: input.name,
+    category: input.category,
+    contactPerson: input.contactPerson ?? null,
+    phone: input.phone ?? null,
+    email: input.email ? normalizeEmail(input.email) : null,
+    address: input.address ?? null,
+    website: input.website ?? null,
+    agreedCostPaise: input.agreedCostPaise ?? null,
+    eventIds: eventObjectIds,
+    notes: input.notes ?? null,
+    source: "MANUAL",
+    externalPlaceId: null,
+  });
 
-  try {
-    const doc = await Vendor.create({
-      weddingId: wId,
-      name: input.name,
-      category: input.category,
-      contactPerson: input.contactPerson ?? null,
-      phone: input.phone ?? null,
-      email: input.email ? normalizeEmail(input.email) : null,
-      address: input.address ?? null,
-      website: input.website ?? null,
-      agreedCostPaise: input.agreedCostPaise ?? null,
-      eventIds: eventObjectIds,
-      notes: input.notes ?? null,
-      source: input.source ?? "MANUAL",
-      externalPlaceId: input.externalPlaceId ?? null,
-    });
-
-    return serializeVendorDto(doc);
-  } catch (err: unknown) {
-    const mongoErr = err as { code?: number };
-    if (mongoErr?.code === 11000) {
-      throw new ApiError(
-        409,
-        "CONFLICT",
-        "This vendor is already saved in My Vendors."
-      );
-    }
-    throw err;
-  }
+  return serializeVendorDto(doc);
 }
 
 export async function getWeddingVendor(weddingId: string, rawVendorId: string) {
@@ -193,7 +138,7 @@ export async function updateWeddingVendor(
   if (input.website !== undefined) updateSet.website = input.website;
   if (input.agreedCostPaise !== undefined) updateSet.agreedCostPaise = input.agreedCostPaise;
   if (input.eventIds !== undefined) {
-    updateSet.eventIds = await validateVendorEventIds(weddingId, input.eventIds);
+    updateSet.eventIds = await validateWeddingEventIds(weddingId, input.eventIds);
   }
   if (input.notes !== undefined) updateSet.notes = input.notes;
 

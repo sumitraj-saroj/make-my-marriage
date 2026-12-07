@@ -12,12 +12,13 @@ Multi-tenant Indian wedding planning workspace and hosted guest portal built wit
 
 ## Current Workspace Boundary
 
-The application currently runs as an interactive client workspace backed by `localStorage` (`mmm_workspace_v1` and `mmm_active_member_id_v1`, synced across tabs via `storage` events) while backend `/api/*` and MongoDB persistence are staged next:
+The application ships full **Phase 1A, Phase 1B, and Phase 2** backend persistence across `/api/*` Route Handlers, Mongoose/MongoDB models (`src/models/*`), domain services (`src/modules/*`), Resend transactional/queued emails, and Cloudflare R2 private-bucket storage (`src/lib/storage/r2.ts`), while preserving an interactive `localStorage` demo mode (`mmm_workspace_v1` and `mmm_active_member_id_v1`, synced across tabs via `storage` events) for unauthenticated visitors and offline previews:
 
-- **Unified State & Mutations (`src/lib/workspace/store.tsx`)**: All CRUD actions, role enforcement, cascade rules, and validations live in `WorkspaceProvider` / `useWorkspace()`. Keep domain logic centralized there (so pages stay thin and swap cleanly to `/api/*` calls later).
+- **Backend Services & Validation (`src/modules/*`, `src/lib/validation/*`)**: Server-side domain invariants, multi-tenant `weddingId` scoping, RBAC checks, cascade transactions, and Zod validation live in `src/modules/*` and `src/lib/validation/*`. Keep `/api/*` Route Handlers thin.
+- **Unified Client State & Demo Fallback (`src/lib/workspace/store.tsx`)**: `WorkspaceProvider` / `useWorkspace()` hydrates authenticated workspaces from `/api/*` and encapsulates demo-mode `localStorage` mutations so dashboard pages stay thin without duplicating `isAuthenticated` branching.
 - **Seeded Demo Data (`src/data/demoWedding.ts`, `src/lib/workspace/seed.ts`)**: Anchored to **Sumit & Princi** (`2027-02-14`, `Asia/Kolkata`, `Kalyan, Maharashtra`, website slug `sumit-princi-14022027`, gallery token `sp-kalyan-memories`, sample invite `X7K29P`). Keep landing previews, login sample card, and dashboard defaults aligned with `demoWedding.ts`.
 - **Route Groups (`src/app/`)**:
-  - Public marketing & auth: `/`, `/login` (demo credentials `sumit@example.com` / `demo1234` route directly into `/dashboard`).
+  - Public marketing & auth: `/`, `/login` (live accounts + demo `sumit@example.com` / `demo1234`), `/signup`, `/onboarding`, `/forgot-password`, `/reset-password`, `/accept-invite`.
   - Couple & family workspace (`(dashboard)` wrapped in `WorkspaceShell`): `/dashboard`, `/events`, `/tasks`, `/guests`, `/expenses`, `/vendors`, `/website`, `/photos`, `/livestream`, `/settings`.
   - Zero-login guest routes (`(public)`): `/w/[slug]`, `/invite/[token]`, `/g/[token]`.
 

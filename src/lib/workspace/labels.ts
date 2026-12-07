@@ -83,38 +83,102 @@ export const VENDOR_CATEGORY_LABELS: Record<VendorCategory, string> = {
   OTHER: "Other",
 };
 
-export const WEBSITE_THEMES: Array<{
+export interface WebsiteThemeConfig {
   id: WebsiteThemeId;
   name: string;
   tagline: string;
+  showcaseTagline: string;
   description: string;
   swatches: [string, string, string];
-}> = [
+  canvasBg: string;
+  cardBg: string;
+  borderColor: string;
+  headingColor: string;
+  subtextColor: string;
+  accentColor: string;
+  pillBg: string;
+  pillText: string;
+  archColor: string;
+  pageBgClass: string;
+  accentTextClass: string;
+  cardSurfaceClass: string;
+  showArch: boolean;
+}
+
+export const WEBSITE_THEMES: WebsiteThemeConfig[] = [
   {
     id: "classic_indian",
     name: "Classic Indian",
     tagline: "Crimson, sindoor silk & antique brass",
+    showcaseTagline: "Warm ivory stationery, burgundy accents, and ceremonial poise.",
     description:
       "Warm ivory canvas framed by deep burgundy accents, jharokha arches, and traditional ceremony typography.",
     swatches: ["#FAF8F5", "#7C2D36", "#B8863B"],
+    canvasBg: "#FAF6EE",
+    cardBg: "#FFFFFF",
+    borderColor: "#DFD3BF",
+    headingColor: "#4A1920",
+    subtextColor: "#63534A",
+    accentColor: "#B8863B",
+    pillBg: "#7C2D36",
+    pillText: "#FAF8F5",
+    archColor: "#B8863B",
+    pageBgClass: "bg-[#FAF8F5]",
+    accentTextClass: "text-[#7C2D36]",
+    cardSurfaceClass: "border-[#E7E2DA] bg-white",
+    showArch: true,
   },
   {
     id: "minimal_elegant",
     name: "Minimal Elegant",
     tagline: "Soft alabaster, charcoal serif & fine rules",
+    showcaseTagline: "Crisp monochrome typography, wide margins, and quiet restraint.",
     description:
       "Spacious editorial layout with quiet hairline borders, crisp schedules, and restrained warm stone neutrals.",
     swatches: ["#FFFFFF", "#18181B", "#D8CEC2"],
+    canvasBg: "#FFFFFF",
+    cardBg: "#FAFAFA",
+    borderColor: "#E4E4E7",
+    headingColor: "#18181B",
+    subtextColor: "#52525B",
+    accentColor: "#18181B",
+    pillBg: "#18181B",
+    pillText: "#FFFFFF",
+    archColor: "#A1A1AA",
+    pageBgClass: "bg-white",
+    accentTextClass: "text-[#18181B]",
+    cardSurfaceClass: "border-[#E4E4E7] bg-[#FAFAFA]",
+    showArch: false,
   },
   {
     id: "modern_celebration",
     name: "Modern Celebration",
     tagline: "Saffron gold, deep rosewood & festive cards",
+    showcaseTagline: "Saffron gold, deep rosewood, and festive celebration cards.",
     description:
       "Vibrant daytime-to-sangeet celebration layout highlighting dress codes, venue maps, and live family gallery.",
     swatches: ["#F3EFE8", "#4A1920", "#C89B3C"],
+    canvasBg: "#F3EFE8",
+    cardBg: "#FFFFFF",
+    borderColor: "#D8CEC2",
+    headingColor: "#4A1920",
+    subtextColor: "#57534E",
+    accentColor: "#C89B3C",
+    pillBg: "#4A1920",
+    pillText: "#FAF8F5",
+    archColor: "#C89B3C",
+    pageBgClass: "bg-[#F3EFE8]",
+    accentTextClass: "text-[#4A1920]",
+    cardSurfaceClass: "border-[#D8CEC2] bg-white shadow-xs",
+    showArch: true,
   },
 ];
+
+export const WEBSITE_THEME_MAP: Record<WebsiteThemeId, WebsiteThemeConfig> = {
+  classic_indian: WEBSITE_THEMES[0],
+  minimal_elegant: WEBSITE_THEMES[1],
+  modern_celebration: WEBSITE_THEMES[2],
+};
 
 export const COMMON_TIMEZONES = [
   "Asia/Kolkata",

@@ -19,34 +19,34 @@ const optionalVendorEmail = z.preprocess(
     .optional()
 );
 
-export const createVendorSchema = z.object({
-  name: z
-    .string()
-    .trim()
-    .min(1, "Please enter the vendor name.")
-    .max(150, "Vendor name must be 150 characters or fewer."),
-  category: z.enum(VENDOR_CATEGORIES),
-  contactPerson: optionalTrimmedText(120, "Contact person").default(null),
-  phone: optionalTrimmedText(40, "Phone number").default(null),
-  email: optionalVendorEmail.default(null),
-  address: optionalTrimmedText(300, "Address").default(null),
-  website: optionalHttpUrlSchema("Website URL").default(null),
-  agreedCostPaise: z
-    .number()
-    .int("Agreed cost must be a whole number of paise.")
-    .min(0, "Agreed cost must be 0 or higher.")
-    .max(100_000_000_000, "Agreed cost is too large.")
-    .nullable()
-    .optional()
-    .default(null),
-  eventIds: z
-    .array(objectIdStringSchema)
-    .max(100, "Cannot link more than 100 ceremonies.")
-    .default([]),
-  notes: optionalTrimmedText(1000, "Notes").default(null),
-  source: z.enum(["MANUAL", "GOOGLE_PLACES"]).optional().default("MANUAL"),
-  externalPlaceId: optionalTrimmedText(200, "External place ID").default(null),
-});
+export const createVendorSchema = z
+  .object({
+    name: z
+      .string()
+      .trim()
+      .min(1, "Please enter the vendor name.")
+      .max(150, "Vendor name must be 150 characters or fewer."),
+    category: z.enum(VENDOR_CATEGORIES),
+    contactPerson: optionalTrimmedText(120, "Contact person").default(null),
+    phone: optionalTrimmedText(40, "Phone number").default(null),
+    email: optionalVendorEmail.default(null),
+    address: optionalTrimmedText(300, "Address").default(null),
+    website: optionalHttpUrlSchema("Website URL").default(null),
+    agreedCostPaise: z
+      .number()
+      .int("Agreed cost must be a whole number of paise.")
+      .min(0, "Agreed cost must be 0 or higher.")
+      .max(100_000_000_000, "Agreed cost is too large.")
+      .nullable()
+      .optional()
+      .default(null),
+    eventIds: z
+      .array(objectIdStringSchema)
+      .max(100, "Cannot link more than 100 ceremonies.")
+      .default([]),
+    notes: optionalTrimmedText(1000, "Notes").default(null),
+  })
+  .strict();
 
 export const updateVendorSchema = z
   .object({

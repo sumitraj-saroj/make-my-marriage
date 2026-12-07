@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import mongoose from "mongoose";
 import { ApiError, getAppBaseUrl, normalizeEmail, parseObjectIdParam } from "@/lib/api/response";
+import { escapeRegex, validateWeddingEventIds } from "@/lib/db/helpers";
 import { connectToDatabase } from "@/lib/db/mongoose";
 import { generateGalleryShareToken } from "@/lib/security/tokens";
 import { buildWhatsAppShareUrl, isValidEmail } from "@/lib/workspace/helpers";
@@ -26,7 +27,11 @@ import {
   type EmailEventSummary,
 } from "@/modules/email/resend";
 import { serializeEventDto } from "@/modules/event/service";
-import type { WeddingEvent, WeddingGuest } from "@/types/wedding";
+import type {
+  WeddingEvent,
+  WeddingGuest,
+  WeddingGuestInvitedEventSummary,
+} from "@/types/wedding";
 
 export interface PublicGuestInvitePayload {
   isDemo: boolean;
@@ -62,17 +67,31 @@ export interface EmailBatchStatusSummary {
   completed: boolean;
 }
 
-export function serializeGuestDto(doc: GuestDoc): WeddingGuest & { version: number } {
+export type GuestApiDto = Omit<WeddingGuest, "inviteToken"> & {
+  invitedEvents: WeddingGuestInvitedEventSummary[];
+  version: number;
+};
+
+export function serializeGuestDto(
+  doc: GuestDoc,
+  eventSummaryMap?: Map<string, WeddingGuestInvitedEventSummary>
+): GuestApiDto {
   const rawVersion = (doc as GuestDoc & { __v?: number }).__v;
+  const invitedEventIds = (doc.invitedEventIds ?? []).map((id) => id.toString());
+  const invitedEvents = eventSummaryMap
+    ? invitedEventIds
+        .map((id) => eventSummaryMap.get(id))
+        .filter((ev): ev is WeddingGuestInvitedEventSummary => Boolean(ev))
+    : [];
+
   return {
     id: doc._id.toString(),
     name: doc.name,
     email: doc.email ?? null,
     phone: doc.phone ?? null,
     maxGuests: doc.maxGuests,
-    invitedEventIds: (doc.invitedEventIds ?? []).map((id) => id.toString()),
-    // Never expose inviteToken or emailNormalized in collection DTOs
-    inviteToken: "",
+    invitedEventIds,
+    invitedEvents,
     invitation: {
       sentAt: doc.invitation?.sentAt ? doc.invitation.sentAt.toISOString() : null,
       lastSentAt: doc.invitation?.lastSentAt ? doc.invitation.lastSentAt.toISOString() : null,
@@ -93,33 +112,29 @@ export function serializeGuestDto(doc: GuestDoc): WeddingGuest & { version: numb
   };
 }
 
-function escapeRegex(literal: string): string {
-  return literal.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
+async function loadInvitedEventSummaryMap(
+  weddingId: mongoose.Types.ObjectId,
+  rawIds: mongoose.Types.ObjectId[]
+): Promise<Map<string, WeddingGuestInvitedEventSummary>> {
+  const map = new Map<string, WeddingGuestInvitedEventSummary>();
+  if (rawIds.length === 0) return map;
+  const uniqueIds = Array.from(new Set(rawIds.map((id) => id.toString()))).map(
+    (id) => new mongoose.Types.ObjectId(id)
+  );
+  const events = await Event.find({ weddingId, _id: { $in: uniqueIds } })
+    .sort({ startsAt: 1, _id: 1 })
+    .select("_id name startsAt")
+    .lean();
 
-async function validateWeddingEventIds(
-  weddingId: string,
-  eventIds: string[]
-): Promise<mongoose.Types.ObjectId[]> {
-  if (eventIds.length === 0) return [];
-  const uniqueIds = Array.from(new Set(eventIds));
-  const objectIds = uniqueIds.map((id) => parseObjectIdParam(id, "eventId"));
-  const wId = new mongoose.Types.ObjectId(weddingId);
-
-  const count = await Event.countDocuments({
-    _id: { $in: objectIds },
-    weddingId: wId,
-  });
-
-  if (count !== objectIds.length) {
-    throw new ApiError(
-      400,
-      "VALIDATION_ERROR",
-      "One or more selected ceremonies do not belong to this wedding."
-    );
+  for (const ev of events) {
+    const id = ev._id.toString();
+    map.set(id, {
+      id,
+      name: ev.name,
+      startsAt: ev.startsAt.toISOString(),
+    });
   }
-
-  return objectIds;
+  return map;
 }
 
 export async function listWeddingGuests(
@@ -177,8 +192,11 @@ export async function listWeddingGuests(
     Guest.find(query).sort({ name: 1, _id: 1 }).skip(skip).limit(limit).lean(),
   ]);
 
+  const allInvitedEventIds = docs.flatMap((doc) => doc.invitedEventIds ?? []);
+  const eventSummaryMap = await loadInvitedEventSummaryMap(wId, allInvitedEventIds);
+
   return {
-    items: docs.map((doc) => serializeGuestDto(doc as GuestDoc)),
+    items: docs.map((doc) => serializeGuestDto(doc as GuestDoc, eventSummaryMap)),
     pagination: {
       page,
       limit,
@@ -229,22 +247,25 @@ export async function createWeddingGuest(weddingId: string, input: CreateGuestIn
     notes: input.notes ?? null,
   });
 
-  return serializeGuestDto(created);
+  const eventSummaryMap = await loadInvitedEventSummaryMap(wId, eventObjectIds);
+  return serializeGuestDto(created, eventSummaryMap);
 }
 
 export async function getWeddingGuest(weddingId: string, guestId: string) {
   await connectToDatabase();
   const gId = parseObjectIdParam(guestId, "guestId");
+  const wId = new mongoose.Types.ObjectId(weddingId);
   const doc = await Guest.findOne({
     _id: gId,
-    weddingId: new mongoose.Types.ObjectId(weddingId),
+    weddingId: wId,
   }).lean();
 
   if (!doc) {
     throw new ApiError(404, "NOT_FOUND", "Guest not found.");
   }
 
-  return serializeGuestDto(doc as GuestDoc);
+  const eventSummaryMap = await loadInvitedEventSummaryMap(wId, doc.invitedEventIds ?? []);
+  return serializeGuestDto(doc as GuestDoc, eventSummaryMap);
 }
 
 export async function updateWeddingGuest(
@@ -333,7 +354,8 @@ export async function updateWeddingGuest(
     );
   }
 
-  return serializeGuestDto(updated as GuestDoc);
+  const eventSummaryMap = await loadInvitedEventSummaryMap(wId, updated.invitedEventIds ?? []);
+  return serializeGuestDto(updated as GuestDoc, eventSummaryMap);
 }
 
 export async function deleteWeddingGuest(weddingId: string, guestId: string) {
@@ -649,8 +671,6 @@ export async function enqueueBulkReminders(weddingId: string, input: SendBulkRem
   };
   if (input.scope === "SELECTED" && input.guestIds) {
     query._id = { $in: input.guestIds.map((id) => parseObjectIdParam(id, "guestId")) };
-  } else {
-    query["invitation.sentAt"] = { $ne: null };
   }
   return enqueueBulkGuestEmails(weddingId, "RSVP_REMINDER", query);
 }
@@ -1070,6 +1090,18 @@ export async function submitPublicGuestRsvp(
   ).lean();
 
   if (!updated) {
+    const fresh = await Guest.findById(existing._id).select("__v maxGuests").lean();
+    if (!fresh) {
+      throw new ApiError(404, "NOT_FOUND", "Invitation link not found.");
+    }
+    if (input.status === "ATTENDING" && normalizedCount > fresh.maxGuests) {
+      throw new ApiError(
+        400,
+        "VALIDATION_ERROR",
+        `Please select between 1 and ${fresh.maxGuests} guests.`,
+        { subCode: "GUEST_LIMIT_EXCEEDED" }
+      );
+    }
     throw new ApiError(
       409,
       "CONFLICT",

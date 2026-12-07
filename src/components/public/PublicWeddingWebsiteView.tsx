@@ -21,7 +21,7 @@ import {
   isSafeHttpUrl,
   sortEventsChronologically,
 } from "@/lib/workspace/helpers";
-import { EVENT_TYPE_LABELS } from "@/lib/workspace/labels";
+import { EVENT_TYPE_LABELS, WEBSITE_THEME_MAP } from "@/lib/workspace/labels";
 import { JharokhaHeaderArch, JharokhaMonogram } from "@/components/landing/ArchMotif";
 import type { WeddingEvent, WeddingPhoto, WeddingProfile } from "@/types/wedding";
 
@@ -81,7 +81,8 @@ export function PublicWeddingWebsiteView({
     );
   }
 
-  const theme = wedding.website.theme;
+  const themeConfig =
+    WEBSITE_THEME_MAP[wedding.website.theme] ?? WEBSITE_THEME_MAP.classic_indian;
   const countdown = getWeddingCountdown(wedding.weddingDate, wedding.timeZone);
   const formattedDate = new Intl.DateTimeFormat("en-IN", {
     day: "numeric",
@@ -90,24 +91,9 @@ export function PublicWeddingWebsiteView({
     timeZone: "UTC",
   }).format(new Date(`${wedding.weddingDate}T00:00:00Z`));
 
-  const themeBg =
-    theme === "minimal_elegant"
-      ? "bg-white"
-      : theme === "modern_celebration"
-      ? "bg-[#F3EFE8]"
-      : "bg-[#FAF8F5]";
-  const accentColor =
-    theme === "minimal_elegant"
-      ? "text-[#18181B]"
-      : theme === "modern_celebration"
-      ? "text-[#4A1920]"
-      : "text-[#7C2D36]";
-  const cardSurface =
-    theme === "minimal_elegant"
-      ? "border-[#E4E4E7] bg-[#FAFAFA]"
-      : theme === "modern_celebration"
-      ? "border-[#D8CEC2] bg-white shadow-xs"
-      : "border-[#E7E2DA] bg-white";
+  const themeBg = themeConfig.pageBgClass;
+  const accentColor = themeConfig.accentTextClass;
+  const cardSurface = themeConfig.cardSurfaceClass;
 
   return (
     <main className={`min-h-screen ${themeBg} text-[#18181B]`}>
@@ -131,7 +117,7 @@ export function PublicWeddingWebsiteView({
       {/* Hero Banner */}
       <header className="border-b border-[#E7E2DA] bg-white/80 backdrop-blur">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 py-12 md:py-16 text-center space-y-5">
-          {theme !== "minimal_elegant" && (
+          {themeConfig.showArch && (
             <div className="max-w-sm mx-auto flex justify-center">
               <JharokhaHeaderArch />
             </div>

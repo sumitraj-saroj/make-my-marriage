@@ -12,68 +12,8 @@ import {
   DEMO_WEDDING_LOCATION,
   type DemoWeddingEvent,
 } from "@/data/demoWedding";
-
-type ThemeId = "classic_indian" | "minimal_elegant" | "modern_celebration";
-
-interface WebsiteTheme {
-  id: ThemeId;
-  label: string;
-  tagline: string;
-  canvasBg: string;
-  cardBg: string;
-  borderColor: string;
-  headingColor: string;
-  subtextColor: string;
-  accentColor: string;
-  pillBg: string;
-  pillText: string;
-  archColor: string;
-}
-
-const THEMES: WebsiteTheme[] = [
-  {
-    id: "classic_indian",
-    label: "Classic Indian",
-    tagline: "Warm ivory stationery, burgundy accents, and ceremonial poise.",
-    canvasBg: "#FAF6EE",
-    cardBg: "#FFFFFF",
-    borderColor: "#DFD3BF",
-    headingColor: "#4A1920",
-    subtextColor: "#63534A",
-    accentColor: "#B8863B",
-    pillBg: "#7C2D36",
-    pillText: "#FAF8F5",
-    archColor: "#B8863B",
-  },
-  {
-    id: "minimal_elegant",
-    label: "Minimal Elegant",
-    tagline: "Crisp monochrome typography, wide margins, and quiet restraint.",
-    canvasBg: "#FFFFFF",
-    cardBg: "#FAFAFA",
-    borderColor: "#E4E4E7",
-    headingColor: "#18181B",
-    subtextColor: "#52525B",
-    accentColor: "#18181B",
-    pillBg: "#18181B",
-    pillText: "#FFFFFF",
-    archColor: "#A1A1AA",
-  },
-  {
-    id: "modern_celebration",
-    label: "Modern Celebration",
-    tagline: "Saffron gold, deep rosewood, and festive celebration cards.",
-    canvasBg: "#F3EFE8",
-    cardBg: "#FFFFFF",
-    borderColor: "#D8CEC2",
-    headingColor: "#4A1920",
-    subtextColor: "#57534E",
-    accentColor: "#C89B3C",
-    pillBg: "#4A1920",
-    pillText: "#FAF8F5",
-    archColor: "#C89B3C",
-  },
-];
+import { WEBSITE_THEMES, WEBSITE_THEME_MAP } from "@/lib/workspace/labels";
+import type { WebsiteThemeId } from "@/types/wedding";
 
 const HIGHLIGHTED_EVENT_NAMES = ["Haldi", "Sangeet", "Wedding"] as const;
 const NUMBER_WORDS = ["", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
@@ -84,9 +24,9 @@ function formatDaySpanLabel(dayCount: number): string {
 }
 
 export function ThemeShowcase() {
-  const [selectedTheme, setSelectedTheme] = useState<ThemeId>("classic_indian");
+  const [selectedTheme, setSelectedTheme] = useState<WebsiteThemeId>("classic_indian");
   const reduceMotion = useReducedMotion();
-  const theme = THEMES.find((t) => t.id === selectedTheme) ?? THEMES[0];
+  const theme = WEBSITE_THEME_MAP[selectedTheme];
 
   const distinctEventDays = new Set(DEMO_WEDDING_EVENTS.map((ev) => ev.date)).size;
   const daySpanLabel = formatDaySpanLabel(distinctEventDays);
@@ -112,7 +52,7 @@ export function ThemeShowcase() {
             aria-label="Wedding website themes"
             className="inline-flex items-center rounded-xl bg-[#F3EFE8] p-1.5 border border-[#E7E2DA] max-w-full overflow-x-auto self-start lg:self-auto"
           >
-            {THEMES.map((item) => {
+            {WEBSITE_THEMES.map((item) => {
               const active = item.id === selectedTheme;
               return (
                 <button
@@ -127,7 +67,7 @@ export function ThemeShowcase() {
                       : "text-[#57534E] hover:text-[#18181B] border border-transparent"
                   }`}
                 >
-                  {item.label}
+                  {item.name}
                 </button>
               );
             })}
@@ -140,7 +80,7 @@ export function ThemeShowcase() {
               <Globe className="w-3.5 h-3.5 text-[#7C2D36] shrink-0" strokeWidth={1.5} />
               <span className="truncate">makemymarriage.com/w/{DEMO_WEDDING.websiteSlug}</span>
             </div>
-            <div className="shrink-0">{theme.tagline}</div>
+            <div className="shrink-0">{theme.showcaseTagline}</div>
           </div>
 
           <AnimatePresence mode="wait">
